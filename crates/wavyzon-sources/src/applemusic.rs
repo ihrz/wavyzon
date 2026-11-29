@@ -19,7 +19,7 @@ pub const NAME: &str = "applemusic";
 pub const SEARCH_PREFIX: &str = "amsearch";
 const SEARCH_LIMIT: usize = 20;
 const PAGE_LIMIT: usize = 100;
-const PLAYLIST_LIMIT: usize = 1000;
+const PLAYLIST_LIMIT: usize = crate::PLAYLIST_MAX;
 const ARTWORK_SIZE: &str = "1000";
 const EXPIRY_MARGIN: Duration = Duration::from_secs(6 * 3600);
 

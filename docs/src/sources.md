@@ -109,7 +109,7 @@ its tracks are mirrored like Spotify and Apple Music ones.
 ### Spotify
 
 Requires `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` (create an app on the
-Spotify developer dashboard). Playlists load up to 1 000 tracks. Spotify only
+Spotify developer dashboard). Playlists load up to 10 000 tracks. Spotify only
 serves public, user-made playlists to third-party apps: its editorial and
 personalised playlists (Today's Top Hits, Discover Weekly, Daily Mix) and
 private playlists return `empty`.

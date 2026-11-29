@@ -1,5 +1,5 @@
-//! Spotify (metadata only): search, tracks, albums, playlists (up to 1 000
-//! tracks), `spotify:` URIs and `spotify.link` short links, through the Web
+//! Spotify (metadata only): search, tracks, albums, playlists (up to
+//! [`crate::PLAYLIST_MAX`] tracks), `spotify:` URIs and `spotify.link` short links, through the Web
 //! API with client-credentials auth. Tracks are mirrored to a playback source
 //! by the resolver.
 
@@ -20,7 +20,7 @@ pub const NAME: &str = "spotify";
 pub const SEARCH_PREFIX: &str = "spsearch";
 const SEARCH_LIMIT: usize = 10;
 const PAGE_LIMIT: usize = 100;
-const PLAYLIST_LIMIT: usize = 1000;
+const PLAYLIST_LIMIT: usize = crate::PLAYLIST_MAX;
 const TOKEN_MARGIN: Duration = Duration::from_secs(60);
 
 /// API base URLs (injectable for tests).

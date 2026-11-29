@@ -218,7 +218,7 @@ The response has a `loadType` and, depending on it, `data`:
 ```
 
 `total` is the size of the playlist at the source; `tracks` may be shorter
-(Spotify playlists load at most 1 000 tracks).
+(a playlist loads at most 10 000 tracks, whatever its source).
 
 **`search`**: search results, best first.
 

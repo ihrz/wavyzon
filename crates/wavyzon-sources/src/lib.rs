@@ -23,6 +23,11 @@
 //! resolver, and keeps Deezer metadata-only (mirroring the tracks instead)
 //! when no ARL or master key is configured.
 
+/// The most tracks a playlist (or album) loads, whatever its source. The
+/// sources page through their APIs up to it; the resolver mirrors each track
+/// only when it plays, so a long playlist loads in a request per page.
+pub const PLAYLIST_MAX: usize = 10_000;
+
 pub mod applemusic;
 pub mod audiocache;
 mod builtins;
