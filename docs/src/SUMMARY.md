@@ -9,6 +9,7 @@
 - [Installation](installation.md)
 - [Deploy on Pelican](guides/pelican.md)
 - [Configuration](configuration.md)
+  - [Users & admin center](access.md)
 
 # Protocol
 

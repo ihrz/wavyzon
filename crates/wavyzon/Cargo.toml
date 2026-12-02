@@ -13,7 +13,7 @@ default-run = "wavyzon"
 publish = false
 
 [features]
-default = ["plugin-example", "plugin-apo", "plugin-flowery", "plugin-genius"]
+default = ["plugin-example", "plugin-apo", "plugin-flowery", "plugin-genius", "plugin-access"]
 ## The example plugin (`tone:` source, `bitcrush` filter, event counter and
 ## `/v1/plugins/example/` route).
 plugin-example = ["dep:wavyzon-plugin-example"]
@@ -25,6 +25,7 @@ plugin-apo = ["dep:wavyzon-plugin-apo"]
 plugin-flowery = ["dep:wavyzon-plugin-flowery"]
 ## Genius lyrics, asked before lyrics.ovh on `/v1/lyrics` and `/v4/lyrics`.
 plugin-genius = ["dep:wavyzon-plugin-genius"]
+plugin-access = ["dep:wavyzon-plugin-access"]
 
 [[bin]]
 name = "wavyzon"
@@ -45,6 +46,7 @@ wavyzon-plugin-example = { path = "../../plugins/wavyzon-plugin-example", option
 wavyzon-plugin-apo = { path = "../../plugins/wavyzon-plugin-apo", optional = true }
 wavyzon-plugin-flowery = { path = "../../plugins/wavyzon-plugin-flowery", optional = true }
 wavyzon-plugin-genius = { path = "../../plugins/wavyzon-plugin-genius", optional = true }
+wavyzon-plugin-access = { path = "../../plugins/wavyzon-plugin-access", optional = true }
 
 tokio.workspace = true
 tokio-util.workspace = true
@@ -53,6 +55,7 @@ parking_lot.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 axum.workspace = true
+percent-encoding.workspace = true
 reqwest.workspace = true
 thiserror.workspace = true
 anyhow.workspace = true

@@ -93,6 +93,7 @@ le nœud audio en Go derrière *greed*, par l'équipe [iHorizon](https://gitlab.
 - [Plugin Equalizer APO](plugins/wavyzon-plugin-apo) : lecture à travers des configs et presets APO (EQ paramétrique, GraphicEQ, convolution, reverb) avec `pluginFilters.apo`
 - [Plugin Flowery TTS](plugins/wavyzon-plugin-flowery) : synthèse vocale avec les identifiants `ftts://` de LavaSrc, pour que `source: "ftts"` de lavalink-client fonctionne (activé par défaut, sans clé d'API)
 - [Plugin Genius](plugins/wavyzon-plugin-genius) : paroles depuis Genius, le fournisseur suivant quand Genius n'en a pas (activé par défaut ; `WAVYZON_PLUGIN_GENIUS_ACCESS_TOKEN` recommandé)
+- [Plugin Access](docs/src/access.md) : utilisateurs avec leurs propres tokens et droits, sessions et lecteurs isolés par utilisateur, centre d'admin sur `/v4/admin-center` et fail2ban (inactif tant que `WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN` ou `_FAIL2BAN` n'est pas réglé)
 
 ### 🔁 **Exploitation**
 
@@ -151,6 +152,8 @@ et la [référence complète](docs/src/configuration.md) (en anglais).
 | `WAVYZON_LYRICS_ORDER` | `lrclib,lyricsovh,genius` | Fournisseurs de paroles de `/v4/lyrics` (API LavaLyrics), le premier qui répond gagne |
 | `LRCLIB_ENABLED`, `LYRICS_ENABLED` | `true` | LRCLIB (paroles synchronisées) et lyrics.ovh |
 | `WAVYZON_PLUGIN_GENIUS_ACCESS_TOKEN` | | Client Access Token Genius (`WAVYZON_PLUGIN_GENIUS_ENABLED=false` pour se passer de Genius) |
+| `WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN` | | Ton token admin (16 caractères ou plus) : active les utilisateurs et le centre d'admin (`/v4/admin-center`) |
+| `WAVYZON_PLUGIN_ACCESS_FAIL2BAN` | | Bloque les IP après des échecs de connexion, par ex. `3:20d:BLOCK` ([format](docs/src/access.md#fail2ban)) |
 | `WAVYZON_HTTP_ALLOW_PRIVATE` | `false` | Autoriser la source HTTP à joindre des adresses privées / locales |
 | `WAVYZON_LOCAL_ROOT` | désactivé | Dossier que la source de fichiers locaux peut lire |
 | `WAVYZON_PLUGINS` | tous ceux compilés | Plugins à activer, séparés par des virgules |

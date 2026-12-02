@@ -10,6 +10,7 @@ et implémente un trait, `Plugin`. Il peut ajouter :
 | [Filtres audio](#3-filtres-audio) | `FilterFactory` → `AudioFilter` | `filters.pluginFilters.<nom>` |
 | [Écouteurs d'événements](#4-écouteurs-dévénements) | `EventListener` | chaque événement de chaque lecteur |
 | [Routes HTTP](#5-routes-http) | un `axum::Router` | `/v1/plugins/<nom>/…` |
+| [Gates](#6-gates) | `Gate` (+ routes à la racine) | qui est une requête, avant le mot de passe du nœud |
 
 L'exemple complet et testé utilisé sur cette page se trouve dans
 [`plugins/wavyzon-plugin-example`](https://gitlab.com/ihrz/wavyzon/-/tree/main/plugins/wavyzon-plugin-example).
@@ -278,6 +279,33 @@ pub fn routes(shared: Arc<Shared>) -> Router {
 ```bash
 curl -H "Authorization: $WAVYZON_PASSWORD" localhost:2333/v1/plugins/example/
 ```
+
+## 6. Gates
+
+Une gate décide **qui est une requête**, avant que le nœud ne vérifie
+`WAVYZON_PASSWORD`. Le plugin `access` en est une : tokens des utilisateurs,
+droits, IP bloquées ([Utilisateurs et centre d'admin](../access.md)).
+
+```rust
+reg.gate(Arc::new(MaGate));   // impl Gate : accept, check, failed, attach
+```
+
+- `check` voit l'IP du client, le chemin et l'en-tête `Authorization` brut,
+  et répond `Pass` (pas son affaire : gate suivante, puis le mot de passe),
+  `Public` (route accessible sans identifiants), `Allow { owner }`
+  (authentifié comme `owner`) ou `Deny { status, message }`. Les gates sont
+  interrogées dans l'ordre des plugins ; la première réponse autre que `Pass`
+  l'emporte.
+- **Les sessions appartiennent à leur owner** : ses sessions et leurs
+  lecteurs ne répondent qu'à lui (les autres reçoivent `404 unknown
+  session`, comme pour une session inexistante, et ne peuvent pas la
+  reprendre). Le mot de passe du nœud est l'owner `""`.
+- `accept` à `false` ferme la connexion tout de suite, sans lire ni écrire un
+  octet ; `failed` signale un mauvais mot de passe ; `attach` donne un
+  `SessionsHandle` pour compter et fermer les sessions d'un owner.
+- `reg.root_routes(router)` monte un routeur à la racine du nœud, avec ses
+  propres chemins absolus (le `/v4/admin-center` d'`access`) ; ils ne doivent
+  chevaucher ni ceux du nœud ni ceux d'un autre plugin.
 
 ## Activer un plugin dans le nœud
 

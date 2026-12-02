@@ -61,8 +61,9 @@ Every setting the egg exposes maps 1:1 to the variables in `.env.example`
 Differences from the Cadence egg: `CADENCE_*` became `WAVYZON_*`; the
 libdave/godave versions are gone; there are new variables for the playback
 sources, the HTTP and local sources, plugins, the shared cache, crossfade,
-lyrics (Genius, LRCLIB, lyrics.ovh and their order), Flowery text-to-speech and the log format (`pretty` by default, so the console stays
-readable).
+lyrics (Genius, LRCLIB, lyrics.ovh and their order), Flowery text-to-speech, users and the admin
+center with fail2ban (`access` plugin, off while empty) and the log format (`pretty` by default, so
+the console stays readable).
 
 ## Regenerate
 

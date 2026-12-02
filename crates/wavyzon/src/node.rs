@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 use tower_http::normalize_path::NormalizePath;
 use wavyzon_analysis::{Offline, Registry as Fingerprints};
 use wavyzon_player::filter_registry;
-use wavyzon_plugin::{Failure, Plugin, Stream, Track};
+use wavyzon_plugin::{ClientIp, Failure, Gate, Plugin, SessionsHandle, Stream, Track};
 use wavyzon_sources::Sources;
 
 use crate::api::{self, Api, VERSION};
@@ -102,8 +102,15 @@ impl Node {
             peers: peers.clone(),
             runtime: rt,
         });
+        // Plugin gates (accounts, IP blocks): they see the sessions per owner.
+        let gates: Vec<Arc<dyn Gate>> = registry.gates().to_vec();
+        let handle: Arc<dyn SessionsHandle> = Arc::new(SessionsView(Arc::downgrade(&sessions)));
+        for g in &gates {
+            g.attach(handle.clone());
+        }
         let api = Arc::new(Api {
             password: config.password.clone(),
+            gates,
             cache_secret: config.cache_secret.clone(),
             sessions: sessions.clone(),
             sources: sources.clone(),
@@ -121,7 +128,7 @@ impl Node {
         sessions.set_stats(Arc::new(move || {
             weak.upgrade().map(|a| a.stats_v4()).unwrap_or_default()
         }));
-        let router = api::router(api.clone(), registry.take_routes());
+        let router = api::router(api.clone(), registry.take_routes(), registry.take_root_routes());
         Ok(Self {
             config,
             api,
@@ -177,6 +184,7 @@ impl Node {
             self.service(),
             stop_http.clone(),
             READ_HEADER_TIMEOUT,
+            self.api.gates.clone(),
         ));
         tokio::select! {
             r = &mut server => {
@@ -213,6 +221,28 @@ impl Node {
     }
 }
 
+/// The sessions as gates see them: counted and closed per owner. Weak, so a
+/// plugin holding it never keeps the manager alive.
+struct SessionsView(Weak<Manager>);
+
+impl SessionsHandle for SessionsView {
+    fn counts(&self) -> std::collections::HashMap<String, (usize, usize)> {
+        let mut out = std::collections::HashMap::new();
+        if let Some(m) = self.0.upgrade() {
+            for s in m.sessions() {
+                let e: &mut (usize, usize) = out.entry(s.owner.clone()).or_default();
+                e.0 += 1;
+                e.1 += s.guilds().len();
+            }
+        }
+        out
+    }
+
+    fn close_owner(&self, owner: &str) -> usize {
+        self.0.upgrade().map(|m| m.close_owner(owner)).unwrap_or(0)
+    }
+}
+
 /// A client must send a request's headers within this long (Cadence's
 /// `ReadHeaderTimeout`), so slow-header connections can't pile up.
 pub const READ_HEADER_TIMEOUT: Duration = Duration::from_secs(10);
@@ -225,6 +255,7 @@ async fn serve_http(
     service: NormalizePath<Router>,
     stop: CancellationToken,
     header_timeout: Duration,
+    gates: Vec<Arc<dyn Gate>>,
 ) -> std::io::Result<()> {
     use hyper_util::rt::{TokioIo, TokioTimer};
     use hyper_util::service::TowerToHyperService;
@@ -234,7 +265,7 @@ async fn serve_http(
         let tcp = tokio::select! {
             _ = stop.cancelled() => break,
             r = listener.accept() => match r {
-                Ok((tcp, _)) => tcp,
+                Ok(conn) => conn,
                 Err(e) => {
                     // Per-connection errors (reset before accept…) are
                     // harmless; anything else (EMFILE…) gets a short pause.
@@ -251,8 +282,18 @@ async fn serve_http(
                 }
             },
         };
+        let (tcp, addr) = tcp;
+        // A gate refusing this address: closed before a byte is read or written.
+        if gates.iter().any(|g| !g.accept(addr.ip())) {
+            drop(tcp);
+            continue;
+        }
         let _ = tcp.set_nodelay(true);
-        let svc = TowerToHyperService::new(service.clone());
+        // The client's address, for the gates and plugin routes.
+        let svc = TowerToHyperService::new(tower_http::add_extension::AddExtension::new(
+            service.clone(),
+            ClientIp(addr.ip()),
+        ));
         let stop = stop.clone();
         conns.spawn(async move {
             let mut b = hyper::server::conn::http1::Builder::new();
@@ -292,6 +333,7 @@ mod tests {
             NormalizePath::trim_trailing_slash(app),
             stop.clone(),
             header_timeout,
+            Vec::new(),
         ));
         (addr, stop, task)
     }

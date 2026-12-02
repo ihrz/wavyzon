@@ -104,7 +104,7 @@ mirrored to another playback source and a warning is logged at startup.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `WAVYZON_PLUGINS` | all compiled in | Comma-separated plugin names to enable, in registration order (`example,lyrics`). **Empty enables every plugin compiled into the binary** (the default build compiles in `example`, `apo`, `flowery` and `genius`, cargo features `plugin-example`, `plugin-apo`, `plugin-flowery` and `plugin-genius`). Naming a plugin that isn't compiled in stops the node at startup, and so does a plugin built for another `API_VERSION`. |
+| `WAVYZON_PLUGINS` | all compiled in | Comma-separated plugin names to enable, in registration order (`example,lyrics`). **Empty enables every plugin compiled into the binary** (the default build compiles in `example`, `apo`, `flowery`, `genius` and `access`, cargo features `plugin-example`, `plugin-apo`, `plugin-flowery`, `plugin-genius` and `plugin-access`). Naming a plugin that isn't compiled in stops the node at startup, and so does a plugin built for another `API_VERSION`. |
 | `WAVYZON_PLUGIN_<NAME>_<KEY>` | | Settings for one plugin. `<NAME>` is the plugin name upper-cased with `-` turned into `_`; the plugin receives `<key>` lower-cased. `WAVYZON_PLUGIN_EXAMPLE_AMPLITUDE=0.5` → `ctx.setting("amplitude") == Some("0.5")`. |
 | `WAVYZON_PLUGIN_APO_DIR` | `$WAVYZON_DATA_DIR/plugins/apo` | Presets directory of the [`apo` filter](apo.md): Equalizer APO `.txt` files and their impulse responses. A path that isn't a directory stops the node at startup. |
 | `WAVYZON_PLUGIN_FLOWERY_ENABLED` | `true` | The [Flowery TTS](flowery-tts.md) source (`ftts://`). `false` registers no source; leaving `flowery` out of `WAVYZON_PLUGINS` does not load the plugin at all. |
@@ -114,6 +114,9 @@ mirrored to another playback source and a warning is logged at startup.
 | `WAVYZON_PLUGIN_GENIUS_ACCESS_TOKEN` | none | Genius Client Access Token (<https://genius.com/api-clients>): searches through the official API. Recommended. |
 | `WAVYZON_PLUGIN_GENIUS_CLIENT_ID`, `_CLIENT_SECRET` | none | Instead of a token: exchanged for one (`client_credentials`). Both or neither, or the node stops at startup. Without any key, genius.com's public search is used. |
 | `WAVYZON_PLUGIN_GENIUS_TIMEOUT_MS`, `_PROXY`, `_API_URL`, `_WEB_URL` | `10000`, none, `https://api.genius.com`, `https://genius.com` | Bound of a whole Genius lookup, optional proxy, bases (mirrors, tests). |
+| `WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN` | none | [Users & admin center](access.md): your admin token (16 characters at least), pasted into `/v4/admin-center` to log in. Empty = no users, no admin center. |
+| `WAVYZON_PLUGIN_ACCESS_FAIL2BAN` | none | `<tries>:<window>:<action>`, e.g. `3:20d:BLOCK` ([format](access.md#fail2ban)). A wrong value stops the node at startup. |
+| `WAVYZON_PLUGIN_ACCESS_DB` | `$WAVYZON_DATA_DIR/plugins/access/access.db` | The users' SQLite file (`ip.key` next to it). |
 
 
 ## Example `.env`

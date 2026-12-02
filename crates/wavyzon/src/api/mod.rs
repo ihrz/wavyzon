@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::{DefaultBodyLimit, Request, State};
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
@@ -25,7 +25,7 @@ use serde::de::DeserializeOwned;
 use serde_json::json;
 use wavyzon_analysis::{Offline, Registry as Fingerprints};
 use wavyzon_player::PlayerError;
-use wavyzon_plugin::PluginManifest;
+use wavyzon_plugin::{ClientIp, Gate, GateRequest, GateVerdict, PluginManifest};
 use wavyzon_sources::Sources;
 
 use crate::metrics::NodeMetrics;
@@ -54,6 +54,8 @@ pub const FILTERS: &[&str] = &[
 /// Shared state of every handler.
 pub struct Api {
     pub password: String,
+    /// Plugins deciding who a request is, before the password (`wavyzon_plugin::Gate`).
+    pub gates: Vec<Arc<dyn Gate>>,
     pub cache_secret: String,
     pub sessions: Arc<Manager>,
     pub sources: Sources,
@@ -187,22 +189,85 @@ pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-/// Every route needs the password; the peer cache routes also accept
-/// `WAVYZON_CACHE_SECRET`.
-async fn auth(State(api): St, req: Request, next: Next) -> Response {
+/// Who a request belongs to: `""` for the node's password, else the owner a
+/// gate named. Sessions remember it (`Session::owner`).
+#[derive(Debug, Clone, Default)]
+pub struct Owner(pub String);
+
+/// Every route needs the password (the peer cache routes also accept
+/// `WAVYZON_CACHE_SECRET`), unless a plugin gate decides first: it may let a
+/// public page through, authenticate the request as an owner, or refuse it.
+/// A session and its players answer their owner only: anyone else gets the
+/// same `404 unknown session` as for a session that doesn't exist.
+async fn auth(State(api): St, mut req: Request, next: Next) -> Response {
+    let ip = req.extensions().get::<ClientIp>().map(|c| c.0);
+    let path = req.uri().path().to_string();
     let got = req
         .headers()
         .get(header::AUTHORIZATION)
-        .map(HeaderValue::as_bytes)
+        .map(|v| v.as_bytes().to_vec())
         .unwrap_or_default();
-    let mut ok = constant_time_eq(got, api.password.as_bytes());
-    if !ok && !api.cache_secret.is_empty() && req.uri().path().starts_with("/v1/cache/") {
-        ok = constant_time_eq(got, api.cache_secret.as_bytes());
+    let ask = GateRequest {
+        ip,
+        path: &path,
+        authorization: &got,
+    };
+    let mut owner = None;
+    for gate in &api.gates {
+        match gate.check(&ask) {
+            GateVerdict::Pass => continue,
+            GateVerdict::Public => return next.run(req).await,
+            GateVerdict::Allow { owner: o } => {
+                owner = Some(o);
+                break;
+            }
+            GateVerdict::Deny { status, message } => {
+                let status = StatusCode::from_u16(status).unwrap_or(StatusCode::FORBIDDEN);
+                return ApiError::new(status, message).into_response();
+            }
+        }
     }
-    if !ok {
-        return ApiError::new(StatusCode::UNAUTHORIZED, "missing or wrong Authorization header").into_response();
+    let owner = match owner {
+        Some(o) => o,
+        None => {
+            let mut ok = constant_time_eq(&got, api.password.as_bytes());
+            if !ok && !api.cache_secret.is_empty() && path.starts_with("/v1/cache/") {
+                ok = constant_time_eq(&got, api.cache_secret.as_bytes());
+            }
+            if !ok {
+                for gate in &api.gates {
+                    gate.failed(ip);
+                }
+                return ApiError::new(StatusCode::UNAUTHORIZED, "missing or wrong Authorization header")
+                    .into_response();
+            }
+            String::new()
+        }
+    };
+    if let Some(id) = session_of(&path)
+        && let Some(s) = api.sessions.get(&id)
+        && s.owner != owner
+    {
+        return ApiError::not_found("unknown session").into_response();
     }
+    req.extensions_mut().insert(Owner(owner));
     next.run(req).await
+}
+
+/// The session id of a `/v1|v4/sessions/{id}/…` path, percent-decoded as
+/// axum's `Path` extractor decodes it for the handler: compared raw,
+/// `/v4/sessions/ab%63/players` would skip the owner check and still reach
+/// session `abc`. A segment that isn't UTF-8 once decoded is refused by the
+/// extractor (400), so it needs no check here.
+fn session_of(path: &str) -> Option<String> {
+    let rest = path
+        .strip_prefix("/v1/sessions/")
+        .or_else(|| path.strip_prefix("/v4/sessions/"))?;
+    let segment = rest.split('/').next().filter(|s| !s.is_empty())?;
+    percent_encoding::percent_decode_str(segment)
+        .decode_utf8()
+        .ok()
+        .map(|id| id.into_owned())
 }
 
 /// Parse a JSON body.
@@ -235,8 +300,9 @@ impl Api {
 }
 
 /// The whole HTTP surface. `plugin_routes` are mounted at
-/// `/v1/plugins/<name>`; everything is behind [`auth`].
-pub fn router(api: Arc<Api>, plugin_routes: Vec<(String, Router)>) -> Router {
+/// `/v1/plugins/<name>`, `root_routes` at their own paths; everything is
+/// behind the `auth` middleware.
+pub fn router(api: Arc<Api>, plugin_routes: Vec<(String, Router)>, root_routes: Vec<(String, Router)>) -> Router {
     let mix = |r: Router<Arc<Api>>, base: &str| {
         r.route(&format!("{base}/mix/deckb"), post(players::load_deck_b))
             .route(&format!("{base}/mix/crossfade"), post(players::crossfade))
@@ -282,6 +348,10 @@ pub fn router(api: Arc<Api>, plugin_routes: Vec<(String, Router)>) -> Router {
     for (name, plugin) in plugin_routes {
         let base = format!("/v1/plugins/{name}");
         app = app.nest(&base, plugin);
+    }
+    for (name, routes) in root_routes {
+        tracing::debug!(plugin = %name, "mounting plugin routes at the root");
+        app = app.merge(routes);
     }
     app.layer(middleware::from_fn_with_state(api, auth))
         .layer(middleware::from_fn(finish))

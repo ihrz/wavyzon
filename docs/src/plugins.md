@@ -10,18 +10,20 @@ and implements one trait, `Plugin`. It can add:
 | [Audio filters](#3-audio-filters) | `FilterFactory` → `AudioFilter` | `filters.pluginFilters.<name>` |
 | [Event listeners](#4-event-listeners) | `EventListener` | every player event of every session |
 | [HTTP routes](#5-http-routes) | an `axum::Router` | `/v1/plugins/<name>/…` |
+| [Lyrics providers](#6-lyrics-providers) | `LyricsProvider` | `/v1/lyrics`, `/v4/lyrics` |
+| [Gates](#7-gates) | `Gate` (+ root routes) | who a request is, before the node's password |
 
 The complete, tested example used throughout this page lives in
 [`plugins/wavyzon-plugin-example`](https://gitlab.com/ihrz/wavyzon/-/tree/main/plugins/wavyzon-plugin-example).
 
-Three real plugins ship with the node and are on by default, each also a
-model to copy:
+Four real plugins ship with the node, each also a model to copy:
 
 | Plugin | Adds | Docs |
 | --- | --- | --- |
 | [`apo`](https://gitlab.com/ihrz/wavyzon/-/tree/main/plugins/wavyzon-plugin-apo) | a filter (`pluginFilters.apo`) and routes | [Equalizer APO](apo.md) |
 | [`flowery`](https://gitlab.com/ihrz/wavyzon/-/tree/main/plugins/wavyzon-plugin-flowery) | a playable source for `ftts://` links, streamed with `wavyzon-sources`' shared `HttpClient` | [Flowery TTS](flowery-tts.md) |
 | [`genius`](https://gitlab.com/ihrz/wavyzon/-/tree/main/plugins/wavyzon-plugin-genius) | a lyrics provider asked before lyrics.ovh | [Genius lyrics](genius-lyrics.md) |
+| [`access`](https://gitlab.com/ihrz/wavyzon/-/tree/main/plugins/wavyzon-plugin-access) | a gate and root routes: users, sandboxed sessions, admin center, fail2ban (off until configured) | [Users & admin center](access.md) |
 
 ## How plugins are loaded
 
@@ -625,6 +627,52 @@ reg.lyrics(Arc::new(MyLyrics));
 - Registering a provider turns the lyrics routes on (and `lavalyrics-plugin`
   in `/v4/info`) even with the built-in providers off.
 - Cache your answers: the node does not. See the `genius` plugin.
+
+## 7. Gates
+
+A gate decides **who a request is**, before the node checks
+`WAVYZON_PASSWORD`. The `access` plugin is one: user tokens, rights,
+blocked IPs.
+
+```rust
+pub trait Gate: Send + Sync + 'static {
+    fn accept(&self, ip: IpAddr) -> bool { true }            // a new TCP connection
+    fn check(&self, request: &GateRequest<'_>) -> GateVerdict; // every request
+    fn failed(&self, ip: Option<IpAddr>) {}                   // the password was wrong
+    fn attach(&self, sessions: Arc<dyn SessionsHandle>) {}    // once, before listening
+}
+
+reg.gate(Arc::new(MyGate));
+```
+
+- `check` sees the client IP, the path and the raw `Authorization` header,
+  and answers:
+  - `Pass`: not its business; the next gate, then the node's password;
+  - `Public`: the route is reached without credentials (a public page);
+  - `Allow { owner }`: authenticated as `owner`;
+  - `Deny { status, message }`: refused with that status and message.
+
+  Gates are asked in plugin order; the first answer other than `Pass` wins.
+- **Owners sandbox sessions.** The sessions an owner opens, and their
+  players, answer that owner only: anyone else gets `404 unknown session`,
+  as for a session that doesn't exist, and can't resume them. The node's
+  password is the owner `""`. A node without gates behaves as before.
+- `accept` returning `false` closes the connection at once, without a byte
+  read or written. `failed` reports a wrong password (for counting).
+  `attach` gives a `SessionsHandle` to count sessions and players per owner
+  and to close an owner's sessions (a revoked user).
+- Every method runs on the request path: keep them quick, never longer than
+  a local database write.
+- Routes can read the client's address as `axum::Extension<ClientIp>`.
+
+### Root routes
+
+`reg.root_routes(router)` mounts a router at the node's root, with its own
+absolute paths (the `access` plugin's `/v4/admin-center`), where `routes`
+mounts under `/v1/plugins/<name>`. They must not overlap the node's routes
+or another plugin's: the node won't start. Requests go through the gates and
+the node's authentication like any other; a gate answers `Public` for the
+pages anyone may open.
 
 ## Putting it together
 

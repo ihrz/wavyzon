@@ -1,0 +1,27 @@
+[package]
+name = "wavyzon-plugin-access"
+description = "Wavyzon plugin: user accounts with their own tokens and rights, sessions sandboxed per user, an admin center and fail2ban"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+wavyzon-plugin.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+rand.workspace = true
+# Token and code hashes, the sealed IPs (AES-256-GCM + an HMAC index), the .db file.
+sha2.workspace = true
+hmac.workspace = true
+aes-gcm.workspace = true
+hex.workspace = true
+rusqlite.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

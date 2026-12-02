@@ -156,6 +156,8 @@ struct Inner {
 
 pub struct Session {
     pub id: String,
+    /// The access user who opened it (`""` = the main password).
+    pub owner: String,
     pub user_id: String,
     pub client_name: String,
     pub protocol: Protocol,
@@ -608,13 +610,23 @@ impl Manager {
         let _ = self.stats.set(f);
     }
 
-    pub fn create(&self, user_id: &str, client_name: &str, timeout: Duration, protocol: Protocol) -> Arc<Session> {
-        self.new_session(new_id(), user_id, client_name, timeout, protocol)
+    /// A new session of `owner` (the access user who opened it, `""` = the
+    /// main password): only its owner reaches it (`api::auth`).
+    pub fn create(
+        &self,
+        owner: &str,
+        user_id: &str,
+        client_name: &str,
+        timeout: Duration,
+        protocol: Protocol,
+    ) -> Arc<Session> {
+        self.new_session(new_id(), owner, user_id, client_name, timeout, protocol)
     }
 
     fn new_session(
         &self,
         id: String,
+        owner: &str,
         user_id: &str,
         client_name: &str,
         timeout: Duration,
@@ -622,6 +634,7 @@ impl Manager {
     ) -> Arc<Session> {
         let s = Arc::new_cyclic(|me| Session {
             id: id.clone(),
+            owner: owner.to_string(),
             user_id: user_id.to_string(),
             client_name: client_name.to_string(),
             protocol,
@@ -653,10 +666,25 @@ impl Manager {
         self.sessions.lock().get(id).cloned()
     }
 
-    /// The session `id` of `user_id`, if it exists and has no client.
-    pub fn resume(&self, id: &str, user_id: &str) -> Option<Arc<Session>> {
+    /// The session `id` of `user_id` opened by `owner`, if it exists and has
+    /// no client.
+    pub fn resume(&self, id: &str, user_id: &str, owner: &str) -> Option<Arc<Session>> {
         let s = self.get(id)?;
-        (s.user_id == user_id && !s.is_connected()).then_some(s)
+        (s.user_id == user_id && s.owner == owner && !s.is_connected()).then_some(s)
+    }
+
+    /// Close every session of `owner` (a user deleted or turned off).
+    pub fn close_owner(&self, owner: &str) -> usize {
+        let ids: Vec<String> = self
+            .sessions()
+            .into_iter()
+            .filter(|s| s.owner == owner)
+            .map(|s| s.id.clone())
+            .collect();
+        for id in &ids {
+            self.remove(id);
+        }
+        ids.len()
     }
 
     /// Forget a session and destroy its players in the background.

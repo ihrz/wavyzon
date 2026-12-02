@@ -508,6 +508,26 @@
             "user_editable": true,
             "rules": "required|string|in:true,false",
             "field_type": "text"
+        },
+        {
+            "name": "Admin token",
+            "description": "Turns on users (own tokens and rights, sandboxed sessions) and the admin center at /v4/admin-center, where you paste this token to log in. 16 characters at least (openssl rand -hex 32). Empty = off; the password keeps working either way.",
+            "env_variable": "WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|min:16|max:200",
+            "field_type": "text"
+        },
+        {
+            "name": "fail2ban",
+            "description": "Block an IP after failed logins: <tries>:<window>:<action>, e.g. 3:20d:BLOCK (tries 1-20; window in min, h, d, w, mo or y; BLOCK = 403 forever, IGNORE_BLOCK = connections closed without an answer). The IP is the connection's: behind a reverse proxy, block at the proxy. Empty = off.",
+            "env_variable": "WAVYZON_PLUGIN_ACCESS_FAIL2BAN",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:40|regex:/^[0-9]{1,2}:[0-9]+[A-Za-z]+:[A-Za-z_-]+$/",
+            "field_type": "text"
         }
     ]
 }

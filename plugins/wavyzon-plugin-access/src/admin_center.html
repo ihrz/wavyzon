@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Wavyzon · Admin center</title>
+<style>
+  :root {
+    --bg: #07080c; --panel: #0c0e14; --line: #1c2130; --line-hi: #2c3447;
+    --ink: #e6e9f2; --dim: #8a92a8; --faint: #5a6276;
+    --violet: #8b5cf6; --cyan: #22d3ee; --ok: #34d399; --bad: #f43f5e; --warn: #f59e0b;
+    --mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; border-radius: 0 !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); }
+  body { min-height: 100vh; background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 48px 48px; background-position: -1px -1px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px 64px; }
+  header { display: flex; align-items: stretch; border-bottom: 1px solid var(--line-hi); background: var(--bg); position: sticky; top: 0; z-index: 2; }
+  header .brand { padding: 14px 18px; border-right: 1px solid var(--line-hi); font: 600 13px/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; display: flex; align-items: center; gap: 10px; }
+  header .brand i { width: 10px; height: 10px; background: linear-gradient(135deg, var(--violet), var(--cyan)); display: inline-block; }
+  header .clock { padding: 0 18px; display: flex; align-items: center; font: 500 13px/1 var(--mono); color: var(--cyan); border-right: 1px solid var(--line-hi); letter-spacing: .08em; }
+  header .grow { flex: 1; }
+  header button { border: 0; border-left: 1px solid var(--line-hi); }
+  h2 { font: 600 11px/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--dim); margin: 36px 0 12px; display: flex; align-items: center; gap: 12px; }
+  h2::after { content: ""; flex: 1; height: 1px; background: var(--line-hi); }
+  .panel { background: var(--panel); border: 1px solid var(--line-hi); }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .stat { padding: 16px 18px; border-right: 1px solid var(--line); }
+  .stat:last-child { border-right: 0; }
+  .stat b { display: block; font: 600 26px/1.1 var(--mono); }
+  .stat span { font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font: 600 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); background: #0a0c11; }
+  tr:last-child td { border-bottom: 0; }
+  td.mono, .mono { font-family: var(--mono); font-size: 13px; }
+  .muted { color: var(--dim); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button, input, select { font: 500 13px/1 var(--mono); color: var(--ink); background: #0a0c11; border: 1px solid var(--line-hi); padding: 9px 12px; }
+  button { cursor: pointer; letter-spacing: .04em; }
+  button:hover { border-color: var(--cyan); color: var(--cyan); }
+  button.primary { background: linear-gradient(90deg, var(--violet), var(--cyan)); color: #05060a; border: 0; font-weight: 700; }
+  button.primary:hover { filter: brightness(1.1); color: #05060a; }
+  button.danger:hover { border-color: var(--bad); color: var(--bad); }
+  input:focus, select:focus, button:focus-visible { outline: 1px solid var(--cyan); outline-offset: 0; }
+  input[type=checkbox] { accent-color: var(--cyan); width: 15px; height: 15px; padding: 0; }
+  label.chk { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/1 var(--mono); color: var(--dim); margin-right: 10px; }
+  .pill { font: 600 11px/1 var(--mono); letter-spacing: .1em; padding: 4px 7px; border: 1px solid; text-transform: uppercase; }
+  .pill.on { color: var(--ok); border-color: var(--ok); }
+  .pill.off { color: var(--bad); border-color: var(--bad); }
+  .pill.warn { color: var(--warn); border-color: var(--warn); }
+  .form { padding: 14px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--line); }
+  .secret { margin: 14px; padding: 14px; border: 1px solid var(--cyan); background: #06141a; }
+  .secret code { display: block; font: 600 15px/1.4 var(--mono); color: var(--cyan); word-break: break-all; margin: 8px 0 10px; user-select: all; }
+  .secret p { margin: 0; color: var(--dim); font-size: 13px; }
+  .msg { margin: 14px 0 0; padding: 10px 14px; border-left: 3px solid var(--bad); background: #160a0e; font-family: var(--mono); font-size: 13px; }
+  .msg.ok { border-color: var(--ok); background: #08150f; }
+  .center { min-height: 80vh; display: grid; place-items: center; }
+  .card { width: min(460px, 100%); }
+  .card .head { padding: 18px; border-bottom: 1px solid var(--line); font: 600 12px/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; }
+  .card .body { padding: 18px; display: grid; gap: 12px; }
+  .card input { width: 100%; }
+  .empty { padding: 18px; color: var(--faint); font-family: var(--mono); font-size: 13px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 760px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .stat:nth-child(2) { border-right: 0; }
+    .stat:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+    header .clock { display: none; }
+    .scroll { overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><i></i>Wavyzon · Admin center</div>
+  <div class="clock" id="clock">--:--:-- UTC</div>
+  <div class="grow"></div>
+  <button id="logout" hidden>Log out</button>
+</header>
+
+<main class="wrap">
+  <!-- Admin login -->
+  <section id="login" class="center" hidden>
+    <div class="panel card">
+      <div class="head">Admin token</div>
+      <form class="body" id="login-form">
+        <input type="password" id="token" autocomplete="off" placeholder="WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN" required>
+        <button class="primary" type="submit">Open the admin center</button>
+        <div class="msg" id="login-msg" hidden></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- Magic link -->
+  <section id="claim" class="center" hidden>
+    <div class="panel card">
+      <div class="head">Your Wavyzon token</div>
+      <div class="body">
+        <p class="muted" id="claim-intro">This link gives you a new token, once. It replaces your old one.</p>
+        <button class="primary" id="claim-go">Get my token</button>
+        <div id="claim-out"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Admin center -->
+  <section id="app" hidden>
+    <h2>Node</h2>
+    <div class="panel stats">
+      <div class="stat"><b id="st-users">0</b><span>Users</span></div>
+      <div class="stat"><b id="st-sessions">0</b><span>Sessions</span></div>
+      <div class="stat"><b id="st-players">0</b><span>Players</span></div>
+      <div class="stat"><b id="st-blocks">0</b><span>Blocked IPs</span></div>
+    </div>
+    <div class="msg" id="app-msg" hidden></div>
+
+    <h2>Users</h2>
+    <div class="panel">
+      <form class="form" id="new-user">
+        <input id="nu-name" placeholder="New user name" maxlength="64" required>
+        <span id="nu-scopes"></span>
+        <button class="primary" type="submit">Create</button>
+      </form>
+      <div id="secret"></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Name</th><th>State</th><th>Access</th><th>Sessions</th><th>Created</th><th></th></tr></thead>
+        <tbody id="users"></tbody>
+      </table></div>
+      <div class="empty" id="users-empty" hidden>No user yet: the main password (WAVYZON_PASSWORD) still works for everything.</div>
+    </div>
+
+    <h2>Fail2ban</h2>
+    <div class="panel">
+      <div class="form" id="f2b"></div>
+      <form class="form" id="new-block">
+        <input id="nb-ip" class="mono" placeholder="IP to block" required>
+        <select id="nb-action"><option value="BLOCK">BLOCK · answer 403</option><option value="IGNORE_BLOCK">IGNORE_BLOCK · never answer</option></select>
+        <button type="submit">Block</button>
+      </form>
+      <div class="scroll"><table>
+        <thead><tr><th>IP</th><th>Action</th><th>Since</th><th></th></tr></thead>
+        <tbody id="blocks"></tbody>
+      </table></div>
+      <div class="empty" id="blocks-empty" hidden>No blocked IP.</div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "on") for (const [ev, f] of Object.entries(v)) e.addEventListener(ev, f);
+    else if (k === "text") e.textContent = v;
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids) if (c != null) e.append(c);
+  return e;
+};
+const when = (ms) => (ms ? new Date(ms).toLocaleString() : "—");
+const tick = () => { $("clock").textContent = new Date().toISOString().slice(11, 19) + " UTC"; };
+tick(); setInterval(tick, 1000);
+
+let token = sessionStorage.getItem("wz-admin") || "";
+let scopes = ["players", "tracks", "node", "cache"];
+
+async function call(method, path, body) {
+  const r = await fetch(path, {
+    method,
+    headers: Object.assign({ Authorization: token }, body ? { "Content-Type": "application/json" } : {}),
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+  });
+  if (r.status === 204) return null;
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.message || r.statusText), { status: r.status });
+  return data;
+}
+
+function flash(text, ok) {
+  const m = $("app-msg");
+  m.textContent = text; m.className = ok ? "msg ok" : "msg"; m.hidden = false;
+  clearTimeout(flash.t); flash.t = setTimeout(() => { m.hidden = true; }, 6000);
+}
+
+// A token shown once, with a copy button.
+function showSecret(title, value, note) {
+  const box = el("div", { class: "secret" },
+    el("p", { text: title }),
+    el("code", { text: value }),
+    el("div", { class: "row" },
+      el("button", { type: "button", text: "Copy", on: { click: () => navigator.clipboard?.writeText(value).then(() => flash("Copied.", true)) } }),
+      el("button", { type: "button", text: "Done", on: { click: () => box.remove() } })),
+    note ? el("p", { text: note, style: "margin-top:10px" }) : null);
+  $("secret").replaceChildren(box);
+}
+
+function scopeBoxes(selected, onChange) {
+  const span = el("span");
+  for (const s of scopes) {
+    const box = el("input", { type: "checkbox", value: s, checked: selected.includes(s) });
+    if (onChange) box.addEventListener("change", () => onChange([...span.querySelectorAll("input:checked")].map((i) => i.value)));
+    span.append(el("label", { class: "chk" }, box, s));
+  }
+  return span;
+}
+
+function userRow(u) {
+  const act = (label, f, cls) => el("button", { type: "button", class: cls || "", text: label, on: { click: f } });
+  return el("tr", {},
+    el("td", {}, el("strong", { text: u.name }), el("div", { class: "muted mono", text: u.id })),
+    el("td", {}, el("span", { class: "pill " + (u.enabled ? "on" : "off"), text: u.enabled ? "on" : "off" })),
+    el("td", {}, scopeBoxes(u.scopes, async (next) => {
+      try { await call("PATCH", `/v4/admin/users/${u.id}`, { scopes: next }); flash(`Access of ${u.name} saved.`, true); load(); }
+      catch (e) { flash(e.message); load(); }
+    })),
+    el("td", { class: "mono", text: `${u.sessions} / ${u.players} players` }),
+    el("td", { class: "mono muted", text: when(u.createdAt) }),
+    el("td", {}, el("div", { class: "row" },
+      act(u.enabled ? "Turn off" : "Turn on", async () => {
+        try { await call("PATCH", `/v4/admin/users/${u.id}`, { enabled: !u.enabled }); load(); } catch (e) { flash(e.message); }
+      }),
+      act("Rename", async () => {
+        const name = prompt("New name", u.name);
+        if (!name || name === u.name) return;
+        try { await call("PATCH", `/v4/admin/users/${u.id}`, { name }); load(); } catch (e) { flash(e.message); }
+      }),
+      act("New token", async () => {
+        if (!confirm(`Give ${u.name} a new token? The old one stops now and its sessions are closed.`)) return;
+        try { const r = await call("POST", `/v4/admin/users/${u.id}/token`); showSecret(`New token of ${u.name} (shown once):`, r.token); load(); }
+        catch (e) { flash(e.message); }
+      }),
+      act("Magic link", async () => {
+        try {
+          const r = await call("POST", `/v4/admin/users/${u.id}/link`);
+          showSecret(`One-time link for ${u.name} (valid until ${when(r.expiresAt)}):`, location.origin + r.path,
+            "Opening it gives a new token and stops the old one. Send it privately.");
+        } catch (e) { flash(e.message); }
+      }),
+      act("Delete", async () => {
+        if (!confirm(`Delete ${u.name}? Its token stops and its sessions are closed.`)) return;
+        try { await call("DELETE", `/v4/admin/users/${u.id}`); load(); } catch (e) { flash(e.message); }
+      }, "danger"))));
+}
+
+function blockRow(b) {
+  return el("tr", {},
+    el("td", { class: "mono", text: b.ip || "(sealed with another key)" }),
+    el("td", {}, el("span", { class: "pill " + (b.action === "IGNORE_BLOCK" ? "off" : "warn"), text: b.action })),
+    el("td", { class: "mono muted", text: when(b.at) }),
+    el("td", {}, el("button", { type: "button", text: "Unblock", on: { click: async () => {
+      try { await call("DELETE", `/v4/admin/blocks/${b.id}`); load(); } catch (e) { flash(e.message); }
+    } } })));
+}
+
+function unit(sec) {
+  for (const [n, s] of [["year", 31536000], ["month", 2592000], ["week", 604800], ["day", 86400], ["hour", 3600], ["minute", 60]])
+    if (sec % s === 0) { const k = sec / s; return `${k} ${n}${k > 1 ? "s" : ""}`; }
+  return `${sec} s`;
+}
+
+async function load() {
+  let o;
+  try { o = await call("GET", "/v4/admin/overview"); }
+  catch (e) {
+    if (e.status === 401) return logout("Wrong admin token.");
+    return flash(e.message);
+  }
+  scopes = o.scopes || scopes;
+  $("nu-scopes").replaceChildren(scopeBoxes(["players", "tracks", "node"]));
+  $("users").replaceChildren(...o.users.map(userRow));
+  $("users-empty").hidden = o.users.length > 0;
+  $("blocks").replaceChildren(...o.blocks.map(blockRow));
+  $("blocks-empty").hidden = o.blocks.length > 0;
+  const sessions = o.main.sessions + o.users.reduce((n, u) => n + u.sessions, 0);
+  const players = o.main.players + o.users.reduce((n, u) => n + u.players, 0);
+  $("st-users").textContent = o.users.length;
+  $("st-sessions").textContent = sessions;
+  $("st-players").textContent = players;
+  $("st-blocks").textContent = o.blocks.length;
+  $("f2b").replaceChildren(o.fail2ban
+    ? el("span", { class: "mono" }, el("span", { class: "pill on", text: "on" }), ` ${o.fail2ban.tries} failed tries within ${unit(o.fail2ban.windowSeconds)} → ${o.fail2ban.action}`)
+    : el("span", { class: "mono muted" }, el("span", { class: "pill off", text: "off" }), " set WAVYZON_PLUGIN_ACCESS_FAIL2BAN (e.g. 3:20d:BLOCK) to block IPs after failed authentications"));
+}
+
+function logout(why) {
+  token = ""; sessionStorage.removeItem("wz-admin");
+  $("app").hidden = true; $("logout").hidden = true; $("login").hidden = false;
+  const m = $("login-msg"); m.hidden = !why; m.textContent = why || "";
+}
+
+$("login-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  token = $("token").value.trim();
+  sessionStorage.setItem("wz-admin", token);
+  $("token").value = "";
+  start();
+});
+$("logout").addEventListener("click", () => logout());
+
+$("new-user").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("nu-name").value.trim();
+  const picked = [...$("nu-scopes").querySelectorAll("input:checked")].map((i) => i.value);
+  try {
+    const r = await call("POST", "/v4/admin/users", { name, scopes: picked });
+    $("nu-name").value = "";
+    showSecret(`Token of ${r.user.name} (shown once, as the bot's Lavalink password):`, r.token);
+    load();
+  } catch (err) { flash(err.message); }
+});
+
+$("new-block").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try { await call("POST", "/v4/admin/blocks", { ip: $("nb-ip").value.trim(), action: $("nb-action").value }); $("nb-ip").value = ""; load(); }
+  catch (err) { flash(err.message); }
+});
+
+function start() {
+  $("login").hidden = true; $("app").hidden = false; $("logout").hidden = false;
+  load();
+}
+
+// A magic link opens this page at /v4/admin-center/claim/<code>.
+const claim = location.pathname.match(/\/v4\/admin-center\/claim\/([0-9a-f]+)\/?$/);
+if (claim) {
+  $("claim").hidden = false;
+  $("claim-go").addEventListener("click", async () => {
+    $("claim-go").disabled = true;
+    const out = $("claim-out");
+    try {
+      const r = await fetch(`/v4/claim/${claim[1]}`, { method: "POST", cache: "no-store" });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.message || r.statusText);
+      history.replaceState(null, "", "/v4/admin-center");
+      out.replaceChildren(el("div", { class: "secret", style: "margin:0" },
+        el("p", { text: `New token of ${data.name} (shown once):` }),
+        el("code", { text: data.token }),
+        el("button", { type: "button", text: "Copy", on: { click: () => navigator.clipboard?.writeText(data.token) } })));
+      $("claim-intro").textContent = "Done. Put it where your bot keeps its Lavalink password.";
+      $("claim-go").hidden = true;
+    } catch (e) {
+      out.replaceChildren(el("div", { class: "msg", text: e.message }));
+    }
+  });
+} else if (token) {
+  start();
+} else {
+  logout();
+}
+</script>
+</body>
+</html>

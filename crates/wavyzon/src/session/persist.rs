@@ -43,6 +43,9 @@ fn is_zero(v: &i32) -> bool {
 #[serde(rename_all = "camelCase")]
 struct SavedSession {
     id: String,
+    /// The access user who opened it; absent (older files) = the main password.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    owner: String,
     user_id: String,
     client_name: String,
     protocol: Protocol,
@@ -98,6 +101,7 @@ impl Manager {
             }
             let mut ss = SavedSession {
                 id: s.id.clone(),
+                owner: s.owner.clone(),
                 user_id: s.user_id.clone(),
                 client_name: s.client_name.clone(),
                 protocol: s.protocol,
@@ -186,7 +190,14 @@ impl Manager {
     }
 
     fn restore_session(&self, ss: &SavedSession, timeout: Duration, remaining: Duration) -> Arc<Session> {
-        let s = self.new_session(ss.id.clone(), &ss.user_id, &ss.client_name, timeout, ss.protocol);
+        let s = self.new_session(
+            ss.id.clone(),
+            &ss.owner,
+            &ss.user_id,
+            &ss.client_name,
+            timeout,
+            ss.protocol,
+        );
         s.set_extra_events(ss.wavyzon_events);
         let mut st = s.inner.lock();
         st.resuming = true;

@@ -133,9 +133,25 @@ pub fn test_plugins(tone: Arc<ToneSource>, extra: &[(&str, &str)]) -> Vec<Arc<dy
 /// gets a closed port, so lyrics tests also cover "Genius fails, lyrics.ovh
 /// answers". Plugins read the process environment, which tests leave alone.
 // The early return and `extra` are only used with the feature.
-#[cfg_attr(not(feature = "plugin-genius"), allow(unused_variables))]
+#[cfg_attr(
+    not(any(feature = "plugin-genius", feature = "plugin-access")),
+    allow(unused_variables)
+)]
 #[allow(clippy::needless_return)]
 fn hermetic(p: Arc<dyn Plugin>, extra: &[(&str, &str)]) -> Arc<dyn Plugin> {
+    // Accounts: off unless a test sets WAVYZON_PLUGIN_ACCESS_* in `extra`,
+    // whatever the developer's environment holds.
+    #[cfg(feature = "plugin-access")]
+    if p.manifest().name == wavyzon_plugin_access::NAME {
+        let settings = extra
+            .iter()
+            .filter_map(|(k, v)| {
+                k.strip_prefix("WAVYZON_PLUGIN_ACCESS_")
+                    .map(|key| (key.to_ascii_lowercase(), v.to_string()))
+            })
+            .collect();
+        return Arc::new(wavyzon_plugin_access::AccessPlugin::with_settings(settings));
+    }
     #[cfg(feature = "plugin-genius")]
     if p.manifest().name == wavyzon_plugin_genius::NAME {
         let mut env: HashMap<String, String> = [

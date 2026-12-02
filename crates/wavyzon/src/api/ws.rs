@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::Extension;
 use axum::extract::State;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -11,7 +12,7 @@ use axum::response::{IntoResponse, Response};
 use futures::{SinkExt, StreamExt};
 use serde_json::json;
 
-use super::{Api, ApiError, St};
+use super::{Api, ApiError, Owner, St};
 use crate::session::Protocol;
 
 const PING_INTERVAL: Duration = Duration::from_secs(30);
@@ -19,18 +20,25 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(super) async fn websocket_v1(
     State(api): St,
+    principal: Option<Extension<Owner>>,
     headers: HeaderMap,
     upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
 ) -> Response {
-    websocket(api, headers, upgrade, Protocol::V1)
+    websocket(api, owner(principal), headers, upgrade, Protocol::V1)
 }
 
 pub(super) async fn websocket_v4(
     State(api): St,
+    principal: Option<Extension<Owner>>,
     headers: HeaderMap,
     upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
 ) -> Response {
-    websocket(api, headers, upgrade, Protocol::V4)
+    websocket(api, owner(principal), headers, upgrade, Protocol::V4)
+}
+
+/// Who the session will belong to (set by `auth`; absent = the node's password).
+fn owner(principal: Option<Extension<Owner>>) -> String {
+    principal.map(|Extension(Owner(o))| o).unwrap_or_default()
 }
 
 fn header(h: &HeaderMap, name: &str) -> String {
@@ -43,6 +51,7 @@ fn header(h: &HeaderMap, name: &str) -> String {
 
 fn websocket(
     api: Arc<Api>,
+    owner: String,
     headers: HeaderMap,
     upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
     protocol: Protocol,
@@ -57,13 +66,21 @@ fn websocket(
     };
     let client = header(&headers, "Client-Name");
     let resume = header(&headers, "Session-Id");
-    upgrade.on_upgrade(move |socket| serve(api, socket, protocol, user_id, client, resume))
+    upgrade.on_upgrade(move |socket| serve(api, socket, protocol, owner, user_id, client, resume))
 }
 
-async fn serve(api: Arc<Api>, socket: WebSocket, protocol: Protocol, user_id: String, client: String, resume: String) {
+async fn serve(
+    api: Arc<Api>,
+    socket: WebSocket,
+    protocol: Protocol,
+    owner: String,
+    user_id: String,
+    client: String,
+    resume: String,
+) {
     let mut attached = None;
     if !resume.is_empty()
-        && let Some(c) = api.sessions.resume(&resume, &user_id)
+        && let Some(c) = api.sessions.resume(&resume, &user_id, &owner)
         && c.protocol == protocol
         && let Ok(a) = c.attach()
     {
@@ -72,7 +89,9 @@ async fn serve(api: Arc<Api>, socket: WebSocket, protocol: Protocol, user_id: St
     let (sess, a) = match attached {
         Some(x) => x,
         None => {
-            let s = api.sessions.create(&user_id, &client, api.resume_timeout, protocol);
+            let s = api
+                .sessions
+                .create(&owner, &user_id, &client, api.resume_timeout, protocol);
             match s.attach() {
                 Ok(a) => (s, a),
                 Err(e) => {

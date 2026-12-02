@@ -170,6 +170,16 @@ variables = [
     var("Flowery TTS", "WAVYZON_PLUGIN_FLOWERY_ENABLED", "true",
         "Text-to-speech source for ftts:// identifiers (LavaSrc-compatible, no API key). false = no ftts source.",
         BOOL),
+    var("Admin token", "WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN", "",
+        "Turns on users (own tokens and rights, sandboxed sessions) and the admin center at /v4/admin-center, "
+        "where you paste this token to log in. 16 characters at least (openssl rand -hex 32). Empty = off; the "
+        "password keeps working either way.",
+        ["nullable", "string", "min:16", "max:200"]),
+    var("fail2ban", "WAVYZON_PLUGIN_ACCESS_FAIL2BAN", "",
+        "Block an IP after failed logins: <tries>:<window>:<action>, e.g. 3:20d:BLOCK (tries 1-20; window in min, "
+        "h, d, w, mo or y; BLOCK = 403 forever, IGNORE_BLOCK = connections closed without an answer). The IP is "
+        "the connection's: behind a reverse proxy, block at the proxy. Empty = off.",
+        ["nullable", "string", "max:40", "regex:/^[0-9]{1,2}:[0-9]+[A-Za-z]+:[A-Za-z_-]+$/"]),
 ]
 for i, v in enumerate(variables, 1):
     v["sort"] = i

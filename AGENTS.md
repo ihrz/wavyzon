@@ -54,6 +54,11 @@ plugins/wavyzon-plugin-flowery/   Flowery TTS source (on by default): LavaSrc's 
 plugins/wavyzon-plugin-genius/    Genius lyrics provider (on by default, last in WAVYZON_LYRICS_ORDER):
                                   API search with ACCESS_TOKEN (or CLIENT_ID+SECRET exchanged), else
                                   genius.com's public search; lyrics scraped from data-lyrics-container
+plugins/wavyzon-plugin-access/    users (own `wz_` tokens + rights), sessions sandboxed per user, admin
+                                  center (/v4/admin-center, static page + /v4/admin/* JSON API), fail2ban
+                                  (<tries>:<window>:BLOCK|IGNORE_BLOCK); SQLite (rusqlite bundled), IPs
+                                  sealed AES-256-GCM + HMAC index (ip.key). A gate: off until
+                                  WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN or _FAIL2BAN is set
 docs/                 mdBook (docs/src/SUMMARY.md is the index)
 assets/               logo, banner, mono icon (+ assets/README.md brand guide)
 contrib/pelican/      Pelican/Pterodactyl egg: edit install.sh, icon.png or gen.py, then
@@ -239,7 +244,16 @@ apply.
 - **Player behaviour**: tests in `crates/wavyzon-player/src/tests/` use
   `ToneOpener` and a `Recorder` of events. Keep them deterministic: no real
   sleeps when you can drive frames directly.
-- **End-to-end**: `crates/wavyzon/tests/{api,e2e}.rs` start a real node
+- **Who a request is**: gates (`wavyzon-plugin/src/gate.rs`), asked by the
+  node's auth middleware (`crates/wavyzon/src/api/mod.rs`) before
+  `WAVYZON_PASSWORD`; accounts, rights and IP blocks belong in a plugin
+  (`wavyzon-plugin-access`), never in the core. The core only knows that a
+  session has an `owner` (`""` = the password): a session route of another
+  owner answers `404 unknown session` and resume refuses it. Keep that check
+  in the middleware, the single place every session route passes through.
+  Tests: `crates/wavyzon/tests/access.rs` (the harness hands the plugin its
+  settings in code, never the developer's environment).
+- **End-to-end**: `crates/wavyzon/tests/{api,e2e,access}.rs` start a real node
   (`tests/common`) with the testkit's fake voice gateway and tone source.
 - **Network code**: test against local axum servers (`testutil::serve`) or raw
   `TcpListener`s that stall or reset; never against the internet (livecheck is

@@ -37,7 +37,7 @@ base64 = "0.22"
 
 # http
 axum = { version = "0.8", features = ["ws", "macros"] }
-tower-http = { version = "0.6", features = ["trace", "cors", "normalize-path"] }
+tower-http = { version = "0.6", features = ["trace", "cors", "normalize-path", "add-extension"] }
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio", "server", "service"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "gzip", "socks"] }
@@ -45,6 +45,8 @@ tokio-tungstenite = { version = "0.27", features = ["rustls-tls-webpki-roots"] }
 # crypto provider for the voice gateway's wss:// (tokio-tungstenite enables none)
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 url = "2"
+# the session check decodes a path segment exactly as axum's Path extractor does
+percent-encoding = "2"
 
 # errors / logs
 thiserror = "2"
@@ -72,4 +74,7 @@ rand = "0.9"
 # misc
 regex = "1"
 sha2 = "0.10"
+hmac = "0.12"
+# The admin center's users and blocked IPs (WAVYZON_ACCESS_DB): one SQLite file, compiled in.
+rusqlite = { version = "0.37", features = ["bundled"] }
 hex = "0.4"

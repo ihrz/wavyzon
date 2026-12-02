@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use axum::Router;
 use serde::Serialize;
 
-use crate::{Event, FilterFactory, LyricsProvider, Source};
+use crate::{Event, FilterFactory, Gate, LyricsProvider, Source};
 
 /// Version of this API. The node refuses plugins built for another major.
 pub const API_VERSION: u32 = 1;
@@ -74,6 +74,8 @@ pub struct Registry {
     pub(crate) listeners: Vec<Arc<dyn EventListener>>,
     pub(crate) routes: Vec<(String, Router)>,
     pub(crate) lyrics: Vec<Arc<dyn LyricsProvider>>,
+    pub(crate) gates: Vec<Arc<dyn Gate>>,
+    pub(crate) root_routes: Vec<(String, Router)>,
     current: Option<String>,
 }
 
@@ -108,6 +110,23 @@ impl Registry {
         self
     }
 
+    /// Decide who requests are before the node's password (see [`Gate`]).
+    pub fn gate(&mut self, gate: Arc<dyn Gate>) -> &mut Self {
+        self.gates.push(gate);
+        self
+    }
+
+    /// Mount `router` at the node's root, its own absolute paths (an admin
+    /// page, say). They must not overlap the node's routes or another
+    /// plugin's (the node refuses to start). Requests go through the gates and
+    /// the node's authentication like any other: a gate answers
+    /// [`crate::GateVerdict::Public`] for pages anyone may open.
+    pub fn root_routes(&mut self, router: Router) -> &mut Self {
+        let name = self.current.clone().unwrap_or_else(|| "unnamed".into());
+        self.root_routes.push((name, router));
+        self
+    }
+
     /// Mount `router` at `/v1/plugins/<plugin name>`. Requests are
     /// authenticated by the node before they reach it.
     pub fn routes(&mut self, router: Router) -> &mut Self {
@@ -133,9 +152,16 @@ impl Registry {
     pub fn lyrics_providers(&self) -> &[Arc<dyn LyricsProvider>] {
         &self.lyrics
     }
+    pub fn gates(&self) -> &[Arc<dyn Gate>] {
+        &self.gates
+    }
     /// Take the routers out (the server mounts them once).
     pub fn take_routes(&mut self) -> Vec<(String, Router)> {
         std::mem::take(&mut self.routes)
+    }
+    /// Take the root routers out (see [`Registry::root_routes`]).
+    pub fn take_root_routes(&mut self) -> Vec<(String, Router)> {
+        std::mem::take(&mut self.root_routes)
     }
 }
 
@@ -162,7 +188,7 @@ impl Registry {
 pub trait Plugin: Send + Sync + 'static {
     fn manifest(&self) -> PluginManifest;
 
-    /// Register sources, filters, listeners, lyrics providers and routes. Called once, in
+    /// Register sources, filters, listeners, lyrics providers, gates and routes. Called once, in
     /// plugin order, before the server starts listening.
     async fn register(&self, ctx: &PluginContext, registry: &mut Registry) -> Result<(), PluginError>;
 
