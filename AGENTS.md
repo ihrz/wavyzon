@@ -56,7 +56,10 @@ plugins/wavyzon-plugin-genius/    Genius lyrics provider (on by default, last in
                                   genius.com's public search; lyrics scraped from data-lyrics-container
 plugins/wavyzon-plugin-access/    users (own `wz_` tokens + rights), sessions sandboxed per user, admin
                                   center (/v4/admin-center, static page + /v4/admin/* JSON API), fail2ban
-                                  (<tries>:<window>:BLOCK|IGNORE_BLOCK); SQLite (rusqlite bundled), IPs
+                                  (<tries>:<window>:BLOCK|IGNORE_BLOCK|IGNORE; only presented credentials
+                                  count; TRUSTED_PROXIES: client from CF-Connecting-IP / X-Forwarded-For,
+                                  a proxy is never blocked, a client behind it is cut per request with
+                                  GateVerdict::Drop); SQLite (rusqlite bundled), IPs
                                   sealed AES-256-GCM + HMAC index (ip.key). A gate: off until
                                   WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN or _FAIL2BAN is set
 docs/                 mdBook (docs/src/SUMMARY.md is the index)

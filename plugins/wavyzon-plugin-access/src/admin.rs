@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use wavyzon_plugin::ClientIp;
 use wavyzon_plugin::axum::body::Bytes;
 use wavyzon_plugin::axum::extract::{Extension, Path, State};
-use wavyzon_plugin::axum::http::{HeaderValue, StatusCode, header};
+use wavyzon_plugin::axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use wavyzon_plugin::axum::response::{Html, IntoResponse, Response};
 use wavyzon_plugin::axum::routing::{delete, get, patch, post};
 use wavyzon_plugin::axum::{Json, Router};
@@ -101,14 +101,20 @@ async fn page() -> Response {
 
 /// A magic link spent: the user's new token, shown once (its old token and
 /// sessions stop). A wrong, used or expired code counts for fail2ban.
-async fn claim(State(s): St, ip: Option<Extension<ClientIp>>, Path(code): Path<String>) -> Response {
+async fn claim(
+    State(s): St,
+    ip: Option<Extension<ClientIp>>,
+    headers: HeaderMap,
+    Path(code): Path<String>,
+) -> Response {
     match s.access.claim(&code) {
         Ok(Some((id, name, token))) => {
             s.close_owner(&id);
             Json(json!({ "name": name, "token": token })).into_response()
         }
         Ok(None) => {
-            s.access.fail(ip.map(|Extension(c)| c.0));
+            // Behind a trusted proxy, the client it forwards (never the proxy).
+            s.access.fail(s.client(ip.map(|Extension(c)| c.0), &headers));
             error(StatusCode::NOT_FOUND, "this link is invalid, already used or expired")
         }
         Err(e) => err(e),
@@ -254,10 +260,17 @@ async fn block_ip(State(s): St, body: Bytes) -> Response {
     let Ok(ip) = b.ip.trim().parse::<IpAddr>() else {
         return error(StatusCode::BAD_REQUEST, format!("{:?} is not an IP address", b.ip));
     };
+    if s.proxies.trusts(ip) {
+        return error(
+            StatusCode::BAD_REQUEST,
+            "this address is a trusted proxy (WAVYZON_PLUGIN_ACCESS_TRUSTED_PROXIES): blocking it would cut everyone off",
+        );
+    }
+    // IGNORE is fail2ban's own: it lasts one window of the rule.
     let action = match b.action.as_deref().map(Action::parse) {
         None => Action::Block,
-        Some(Some(a)) => a,
-        Some(None) => return error(StatusCode::BAD_REQUEST, "action must be BLOCK or IGNORE_BLOCK"),
+        Some(Some(a)) if a != Action::Ignore => a,
+        _ => return error(StatusCode::BAD_REQUEST, "action must be BLOCK or IGNORE_BLOCK"),
     };
     match s.access.block(ip, action) {
         Ok(()) => (StatusCode::CREATED, Json(s.access.blocks())).into_response(),

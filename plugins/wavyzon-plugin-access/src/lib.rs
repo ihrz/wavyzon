@@ -9,13 +9,19 @@
 //! unset:
 //! - `ADMIN_TOKEN`: turns the admin center on (16 characters at least).
 //! - `FAIL2BAN`: `<tries>:<window>:<action>`, e.g. `3:20d:BLOCK` (see [`rule`]).
+//! - `TRUSTED_PROXIES`: reverse proxies in front of the node (`cloudflare`,
+//!   CIDRs): the client is then the address they forward (see [`proxy`]).
 //! - `DB`: the `.db` file, default `$WAVYZON_DATA_DIR/plugins/access/access.db`.
+//!
+//! Only presented credentials count as failures: a request without any
+//! `Authorization` (a browser's favicon, a crawler) is refused, not counted.
 //!
 //! `WAVYZON_PASSWORD` keeps working as the node's main account. Blocked IPs are
 //! stored sealed with AES-256-GCM (key file `ip.key`, owner-only, next to the
 //! database) and found through an HMAC index.
 pub mod access;
 pub mod admin;
+pub mod proxy;
 pub mod rule;
 pub mod store;
 
@@ -30,19 +36,35 @@ use wavyzon_plugin::{
 };
 
 use access::{Access, Keys, Scopes, TOKEN_PREFIX};
+use proxy::Proxies;
 use rule::{Action, Rule};
+use wavyzon_plugin::axum::http::HeaderMap;
 
 /// What the gate and the admin routes share.
 pub struct Shared {
     pub access: Access,
+    pub proxies: Proxies,
     sessions: OnceLock<Arc<dyn SessionsHandle>>,
 }
 
 impl Shared {
-    pub fn new(access: Access) -> Self {
+    pub fn new(access: Access, proxies: Proxies) -> Self {
         Self {
             access,
+            proxies,
             sessions: OnceLock::new(),
+        }
+    }
+
+    /// The client of a request from `peer` (see [`Proxies::client`]).
+    pub fn client(&self, peer: Option<IpAddr>, headers: &HeaderMap) -> Option<IpAddr> {
+        self.proxies.client(peer, headers)
+    }
+
+    /// A failed authentication, counted only when credentials were presented.
+    fn fail(&self, client: Option<IpAddr>, authorization: &[u8]) {
+        if !authorization.is_empty() {
+            self.access.fail(client);
         }
     }
 
@@ -63,12 +85,17 @@ impl Shared {
 
 impl Gate for Shared {
     fn accept(&self, ip: IpAddr) -> bool {
-        self.access.blocked(ip) != Some(Action::IgnoreBlock)
+        // A trusted proxy carries everyone: its clients are judged per request.
+        self.proxies.trusts(ip) || self.access.blocked(ip) != Some(Action::IgnoreBlock)
     }
 
     fn check(&self, r: &GateRequest<'_>) -> GateVerdict {
-        if r.ip.is_some_and(|ip| self.access.blocked(ip).is_some()) {
-            return deny(403, "this address is blocked");
+        let client = self.client(r.ip, r.headers);
+        match client.and_then(|ip| self.access.blocked(ip)) {
+            Some(Action::Block) => return deny(403, "this address is blocked"),
+            // IGNORE, or IGNORE_BLOCK behind a proxy: this request's connection only.
+            Some(Action::Ignore | Action::IgnoreBlock) => return GateVerdict::Drop,
+            None => {}
         }
         if self.access.admin_enabled() {
             if admin::is_public(r.path) {
@@ -78,7 +105,7 @@ impl Gate for Shared {
                 if self.access.is_admin(r.authorization) {
                     return GateVerdict::Public;
                 }
-                self.access.fail(r.ip);
+                self.fail(client, r.authorization);
                 return deny(401, "missing or wrong admin token");
             }
         }
@@ -100,8 +127,8 @@ impl Gate for Shared {
         GateVerdict::Allow { owner: user.id.clone() }
     }
 
-    fn failed(&self, ip: Option<IpAddr>) {
-        self.access.fail(ip);
+    fn failed(&self, r: &GateRequest<'_>) {
+        self.fail(self.client(r.ip, r.headers), r.authorization);
     }
 
     fn attach(&self, sessions: Arc<dyn SessionsHandle>) {
@@ -179,6 +206,8 @@ impl Plugin for AccessPlugin {
                 "WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN must be at least {ADMIN_TOKEN_MIN} characters"
             )));
         }
+        let proxies = Proxies::parse(self.setting(ctx, "trusted_proxies").unwrap_or(""))
+            .map_err(|e| PluginError::Config(format!("WAVYZON_PLUGIN_ACCESS_TRUSTED_PROXIES: {e}")))?;
         let db = self
             .setting(ctx, "db")
             .map(PathBuf::from)
@@ -187,7 +216,7 @@ impl Plugin for AccessPlugin {
             .map_err(|e| PluginError::Other(format!("access: the key file: {e}")))?;
         let access = Access::open(&admin_token, rule, keys, &db)
             .map_err(|e| PluginError::Other(format!("access: {}: {e}", db.display())))?;
-        let shared = Arc::new(Shared::new(access));
+        let shared = Arc::new(Shared::new(access, proxies));
         reg.gate(shared.clone());
         if shared.access.admin_enabled() {
             reg.root_routes(admin::routes(shared.clone()));
@@ -195,6 +224,7 @@ impl Plugin for AccessPlugin {
         tracing::info!(
             admin_center = shared.access.admin_enabled(),
             fail2ban = ?rule.map(|r| r.to_string()),
+            trusted_proxies = !shared.proxies.is_empty(),
             users = shared.access.users().len(),
             "access: on"
         );
@@ -211,14 +241,22 @@ mod tests {
 
     const IP: Option<IpAddr> = Some(IpAddr::V4(Ipv4Addr::new(198, 51, 100, 4)));
     const ADMIN: &str = "admin-token-0123456789";
+    static NO_HEADERS: std::sync::LazyLock<HeaderMap> = std::sync::LazyLock::new(HeaderMap::new);
+
+    fn gate_behind(rule: Option<&str>, proxies: &str) -> Shared {
+        Shared::new(
+            Access::with_store(
+                ADMIN.into(),
+                rule.map(|r| Rule::parse(r).unwrap()),
+                Keys::derive("test"),
+                Some(Store::memory().unwrap()),
+            ),
+            Proxies::parse(proxies).unwrap(),
+        )
+    }
 
     fn gate(rule: Option<&str>) -> Shared {
-        Shared::new(Access::with_store(
-            ADMIN.into(),
-            rule.map(|r| Rule::parse(r).unwrap()),
-            Keys::derive("test"),
-            Some(Store::memory().unwrap()),
-        ))
+        gate_behind(rule, "")
     }
 
     fn ask<'a>(path: &'a str, auth: &'a [u8]) -> GateRequest<'a> {
@@ -226,6 +264,7 @@ mod tests {
             ip: IP,
             path,
             authorization: auth,
+            headers: &NO_HEADERS,
         }
     }
 
@@ -286,18 +325,89 @@ mod tests {
     #[test]
     fn ignore_block_drops_at_accept() {
         let g = gate(Some("1:1h:IGNORE_BLOCK"));
-        g.failed(IP);
+        g.failed(&ask("/v4/info", b"wrong"));
         assert!(!g.accept(IP.unwrap()));
     }
 
     #[test]
+    fn no_credentials_is_not_a_failure() {
+        let g = gate(Some("1:1h:BLOCK"));
+        // A browser's favicon, a crawler: refused by the node, never counted.
+        g.failed(&ask("/favicon.ico", b""));
+        g.check(&ask("/v4/admin/overview", b""));
+        assert_eq!(g.check(&ask("/v4/info", b"node-password")), GateVerdict::Pass);
+        g.failed(&ask("/v4/info", b"wrong"));
+        assert_eq!(
+            g.check(&ask("/v4/info", b"node-password")),
+            deny(403, "this address is blocked")
+        );
+    }
+
+    #[test]
+    fn behind_cloudflare_the_client_is_judged_not_the_proxy() {
+        let g = gate_behind(Some("1:1h:IGNORE_BLOCK"), "cloudflare");
+        let edge: IpAddr = "162.158.1.1".parse().unwrap();
+        let from = |client: &str| {
+            let mut h = HeaderMap::new();
+            h.insert("cf-connecting-ip", client.parse().unwrap());
+            h
+        };
+        let (bad, good) = (from("203.0.113.9"), from("203.0.113.10"));
+        let req = |headers: &HeaderMap, auth: &'static [u8]| {
+            let r = GateRequest {
+                ip: Some(edge),
+                path: "/v4/info",
+                authorization: auth,
+                headers,
+            };
+            if auth == b"wrong" {
+                g.failed(&r);
+            }
+            g.check(&r)
+        };
+        req(&bad, b"wrong");
+        // The bad client gets no answer, the proxy and everyone else go on.
+        assert_eq!(req(&bad, b"node-password"), GateVerdict::Drop);
+        assert_eq!(req(&good, b"node-password"), GateVerdict::Pass);
+        assert!(g.accept(edge), "a trusted proxy is never dropped at accept");
+        // A proxy that forwards no client: nothing to count, nothing blocked.
+        g.failed(&GateRequest {
+            ip: Some(edge),
+            path: "/v4/info",
+            authorization: b"wrong",
+            headers: &NO_HEADERS,
+        });
+        assert_eq!(g.access.blocks().len(), 1);
+    }
+
+    #[test]
+    fn ignore_lasts_one_window_and_is_listed() {
+        let g = gate(Some("2:10min:IGNORE"));
+        g.failed(&ask("/v4/info", b"wrong"));
+        g.failed(&ask("/v4/info", b"wrong"));
+        assert_eq!(g.check(&ask("/v4/info", b"node-password")), GateVerdict::Drop);
+        assert!(g.accept(IP.unwrap()), "IGNORE never refuses a connection, only answers");
+        let blocks = g.access.blocks();
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0].action, "IGNORE");
+        let until = blocks[0].until.unwrap();
+        assert!((until - blocks[0].at - 600_000).abs() < 1_000, "one window: {blocks:?}");
+        // Lifted by hand like a block.
+        g.access.unblock(&blocks[0].id).unwrap();
+        assert_eq!(g.check(&ask("/v4/info", b"node-password")), GateVerdict::Pass);
+    }
+
+    #[test]
     fn without_an_admin_token_the_admin_routes_are_not_its_business() {
-        let g = Shared::new(Access::with_store(
-            String::new(),
-            Some(Rule::parse("3:1d:BLOCK").unwrap()),
-            Keys::derive("test"),
-            Some(Store::memory().unwrap()),
-        ));
+        let g = Shared::new(
+            Access::with_store(
+                String::new(),
+                Some(Rule::parse("3:1d:BLOCK").unwrap()),
+                Keys::derive("test"),
+                Some(Store::memory().unwrap()),
+            ),
+            Proxies::default(),
+        );
         assert_eq!(g.check(&ask("/v4/admin/overview", b"x")), GateVerdict::Pass);
         assert_eq!(g.check(&ask("/v4/admin-center", b"")), GateVerdict::Pass);
     }

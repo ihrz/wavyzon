@@ -126,6 +126,9 @@ pub struct BlockView {
     pub ip: Option<String>,
     pub action: &'static str,
     pub at: i64,
+    /// When an `IGNORE` ends (ms); absent for a block, which is for good.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub until: Option<i64>,
 }
 
 /// Tokens of a new user / a rotation / a claimed link: shown once.
@@ -306,6 +309,8 @@ pub struct Access {
     users: RwLock<Users>,
     blocks: RwLock<HashMap<[u8; 32], Action>>,
     failures: Mutex<HashMap<[u8; 32], VecDeque<i64>>>,
+    /// `IGNORE`d IPs: index -> (IP, since, until), in memory only.
+    ignored: Mutex<HashMap<[u8; 32], (IpAddr, i64, i64)>>,
 }
 
 impl Access {
@@ -353,6 +358,7 @@ impl Access {
             users: RwLock::new(users),
             blocks: RwLock::new(blocks),
             failures: Mutex::new(failures),
+            ignored: Mutex::new(HashMap::new()),
         }
     }
 
@@ -511,13 +517,25 @@ impl Access {
         Ok(Some((id, name, token)))
     }
 
-    /// How a blocked IP is treated, if it is.
+    /// How a blocked (or ignored) IP is treated, if it is.
     pub fn blocked(&self, ip: IpAddr) -> Option<Action> {
         let blocks = self.blocks.read();
-        if blocks.is_empty() {
+        let mut ignored = self.ignored.lock();
+        if blocks.is_empty() && ignored.is_empty() {
             return None;
         }
-        blocks.get(&self.keys.index(ip)).copied()
+        let index = self.keys.index(ip);
+        if let Some(action) = blocks.get(&index) {
+            return Some(*action);
+        }
+        match ignored.get(&index) {
+            Some((_, _, until)) if *until > unix_ms() => Some(Action::Ignore),
+            Some(_) => {
+                ignored.remove(&index);
+                None
+            }
+            None => None,
+        }
     }
 
     pub fn blocks(&self) -> Vec<BlockView> {
@@ -531,13 +549,43 @@ impl Access {
                 ip: self.keys.open(&b.ip_sealed),
                 action: Action::parse(&b.action).map(Action::as_str).unwrap_or("BLOCK"),
                 at: b.at,
+                until: None,
+            })
+            .chain(self.ignoring())
+            .collect()
+    }
+
+    /// The IPs `IGNORE`d right now.
+    fn ignoring(&self) -> Vec<BlockView> {
+        let now = unix_ms();
+        let mut ignored = self.ignored.lock();
+        ignored.retain(|_, (_, _, until)| *until > now);
+        ignored
+            .iter()
+            .map(|(index, (ip, at, until))| BlockView {
+                id: hex::encode(index),
+                ip: Some(ip.to_string()),
+                action: Action::Ignore.as_str(),
+                at: *at,
+                until: Some(*until),
             })
             .collect()
     }
 
-    /// Block an IP for good (the admin center, or fail2ban).
+    /// Block an IP for good (the admin center, or fail2ban). `IGNORE` is
+    /// fail2ban's alone: it lasts one window.
     pub fn block(&self, ip: IpAddr, action: Action) -> AccessResult<()> {
         let index = self.keys.index(ip);
+        if action == Action::Ignore {
+            let window = self.rule.map(|r| r.window.as_millis() as i64).unwrap_or(0);
+            let now = unix_ms();
+            self.failures.lock().remove(&index);
+            if let Ok(store) = self.store() {
+                store.clear_failures(&index)?;
+            }
+            self.ignored.lock().insert(index, (ip, now, now + window));
+            return Ok(());
+        }
         let row = BlockRow {
             ip_index: index,
             ip_sealed: self.keys.seal(ip),
@@ -560,6 +608,9 @@ impl Access {
             .ok()
             .and_then(|v| v.try_into().ok())
             .ok_or(AccessError::NotFound)?;
+        if self.ignored.lock().remove(&index).is_some() {
+            return Ok(());
+        }
         if !self.store()?.delete_block(&index)? {
             return Err(AccessError::NotFound);
         }

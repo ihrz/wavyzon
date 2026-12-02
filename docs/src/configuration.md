@@ -115,7 +115,8 @@ mirrored to another playback source and a warning is logged at startup.
 | `WAVYZON_PLUGIN_GENIUS_CLIENT_ID`, `_CLIENT_SECRET` | none | Instead of a token: exchanged for one (`client_credentials`). Both or neither, or the node stops at startup. Without any key, genius.com's public search is used. |
 | `WAVYZON_PLUGIN_GENIUS_TIMEOUT_MS`, `_PROXY`, `_API_URL`, `_WEB_URL` | `10000`, none, `https://api.genius.com`, `https://genius.com` | Bound of a whole Genius lookup, optional proxy, bases (mirrors, tests). |
 | `WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN` | none | [Users & admin center](access.md): your admin token (16 characters at least), pasted into `/v4/admin-center` to log in. Empty = no users, no admin center. |
-| `WAVYZON_PLUGIN_ACCESS_FAIL2BAN` | none | `<tries>:<window>:<action>`, e.g. `3:20d:BLOCK` ([format](access.md#fail2ban)). A wrong value stops the node at startup. |
+| `WAVYZON_PLUGIN_ACCESS_FAIL2BAN` | none | `<tries>:<window>:<action>`, e.g. `3:20d:BLOCK` or `3:10min:IGNORE` ([format](access.md#fail2ban)). A wrong value stops the node at startup. |
+| `WAVYZON_PLUGIN_ACCESS_TRUSTED_PROXIES` | none | Reverse proxies in front of the node (`cloudflare`, CIDRs): fail2ban judges the client they forward, never the proxy ([behind a proxy](access.md#behind-a-reverse-proxy)). |
 | `WAVYZON_PLUGIN_ACCESS_DB` | `$WAVYZON_DATA_DIR/plugins/access/access.db` | The users' SQLite file (`ip.key` next to it). |
 
 

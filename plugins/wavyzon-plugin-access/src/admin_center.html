@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<!-- No favicon request: unauthenticated hits never reach fail2ban anyway, but stay quiet. -->
+<link rel="icon" href="data:,">
 <title>Wavyzon · Admin center</title>
 <style>
   :root {
@@ -251,8 +253,8 @@ function userRow(u) {
 function blockRow(b) {
   return el("tr", {},
     el("td", { class: "mono", text: b.ip || "(sealed with another key)" }),
-    el("td", {}, el("span", { class: "pill " + (b.action === "IGNORE_BLOCK" ? "off" : "warn"), text: b.action })),
-    el("td", { class: "mono muted", text: when(b.at) }),
+    el("td", {}, el("span", { class: "pill " + (b.action === "BLOCK" ? "warn" : "off"), text: b.action })),
+    el("td", { class: "mono muted", text: b.until ? `${when(b.at)} → ${when(b.until)}` : when(b.at) }),
     el("td", {}, el("button", { type: "button", text: "Unblock", on: { click: async () => {
       try { await call("DELETE", `/v4/admin/blocks/${b.id}`); load(); } catch (e) { flash(e.message); }
     } } })));

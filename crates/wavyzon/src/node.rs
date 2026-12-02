@@ -250,6 +250,34 @@ pub const READ_HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 /// Accept HTTP/1 connections until `stop` fires, then let open requests
 /// finish (upgraded WebSockets live on in their own tasks). This is
 /// `axum::serve` plus a header-read timeout, which axum doesn't expose.
+/// Closes the connection instead of sending a response marked [`api::Silence`]
+/// (a gate's `Drop`): hyper ends a connection whose service fails, before
+/// writing anything.
+#[derive(Clone)]
+struct Silenceable<S>(S);
+
+impl<S, B> hyper::service::Service<hyper::Request<B>> for Silenceable<S>
+where
+    S: hyper::service::Service<hyper::Request<B>, Response = axum::response::Response>,
+    S::Future: Send + 'static,
+    S::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    type Response = axum::response::Response;
+    type Error = Box<dyn std::error::Error + Send + Sync>;
+    type Future = BoxFuture<'static, Result<Self::Response, Self::Error>>;
+
+    fn call(&self, req: hyper::Request<B>) -> Self::Future {
+        let res = self.0.call(req);
+        Box::pin(async move {
+            let res = res.await.map_err(Into::into)?;
+            if res.extensions().get::<api::Silence>().is_some() {
+                return Err("connection closed by a gate".into());
+            }
+            Ok(res)
+        })
+    }
+}
+
 async fn serve_http(
     listener: TcpListener,
     service: NormalizePath<Router>,
@@ -290,10 +318,10 @@ async fn serve_http(
         }
         let _ = tcp.set_nodelay(true);
         // The client's address, for the gates and plugin routes.
-        let svc = TowerToHyperService::new(tower_http::add_extension::AddExtension::new(
+        let svc = Silenceable(TowerToHyperService::new(tower_http::add_extension::AddExtension::new(
             service.clone(),
             ClientIp(addr.ip()),
-        ));
+        )));
         let stop = stop.clone();
         conns.spawn(async move {
             let mut b = hyper::server::conn::http1::Builder::new();

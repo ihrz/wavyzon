@@ -208,3 +208,37 @@ async fn fail2ban_ignore_block_never_answers() {
     assert!(buf.is_empty());
     n.stop().await;
 }
+
+#[tokio::test]
+async fn behind_a_trusted_proxy_only_the_client_is_ignored() {
+    // The test client connects from 127.0.0.1: here, that is the proxy.
+    let n = start(&[
+        ("WAVYZON_PLUGIN_ACCESS_FAIL2BAN", "1:1h:IGNORE"),
+        ("WAVYZON_PLUGIN_ACCESS_TRUSTED_PROXIES", "127.0.0.1"),
+    ])
+    .await;
+    // A fresh connection per request: a dropped one must not be reused.
+    let get = |client: &'static str, auth: Option<&'static str>| {
+        let mut req = reqwest::Client::new()
+            .get(n.url("/v4/info"))
+            .header("X-Forwarded-For", client);
+        if let Some(a) = auth {
+            req = req.header("Authorization", a);
+        }
+        req.send()
+    };
+    // No credentials at all (a favicon, a crawler): refused, never counted.
+    for _ in 0..3 {
+        assert_eq!(get("203.0.113.9", None).await.unwrap().status(), 401);
+    }
+    assert_eq!(get("203.0.113.9", Some(PASSWORD)).await.unwrap().status(), 200);
+    // A wrong password: from now on that client gets no answer at all...
+    assert_eq!(get("203.0.113.9", Some("wrong")).await.unwrap().status(), 401);
+    assert!(
+        get("203.0.113.9", Some(PASSWORD)).await.is_err(),
+        "closed without an answer"
+    );
+    // ...while the proxy keeps serving everyone else.
+    assert_eq!(get("203.0.113.10", Some(PASSWORD)).await.unwrap().status(), 200);
+    n.stop().await;
+}

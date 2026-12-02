@@ -9,6 +9,8 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Arc;
 
+use axum::http::HeaderMap;
+
 /// The client's address, attached by the node to every request (the plugin
 /// routes can read it as an `axum::Extension<ClientIp>`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,11 +19,15 @@ pub struct ClientIp(pub IpAddr);
 /// A request as a gate sees it.
 #[derive(Debug, Clone, Copy)]
 pub struct GateRequest<'a> {
-    /// `None` when the node could not tell (tests that skip the server loop).
+    /// The TCP peer: behind a reverse proxy, the proxy's address (a gate
+    /// that trusts it reads the client's from `headers`). `None` when the
+    /// node could not tell (tests that skip the server loop).
     pub ip: Option<IpAddr>,
     pub path: &'a str,
     /// The raw `Authorization` header (empty when absent).
     pub authorization: &'a [u8],
+    /// Every header of the request (`X-Forwarded-For`, `CF-Connecting-IP`…).
+    pub headers: &'a HeaderMap,
 }
 
 /// A gate's answer.
@@ -35,6 +41,10 @@ pub enum GateVerdict {
     Allow { owner: String },
     /// Refused, with this status (`401`, `403`…) and message.
     Deny { status: u16, message: String },
+    /// Refused without an answer: the connection carrying the request is
+    /// closed (a client blocked behind a reverse proxy, whose own connection
+    /// [`Gate::accept`] cannot refuse without cutting off the proxy).
+    Drop,
 }
 
 /// The node's sessions, as a gate may count and close them.
@@ -59,8 +69,8 @@ pub trait Gate: Send + Sync + 'static {
     fn check(&self, request: &GateRequest<'_>) -> GateVerdict;
 
     /// A request failed the node's own authentication (no gate took it and
-    /// the password was wrong).
-    fn failed(&self, _ip: Option<IpAddr>) {}
+    /// the password was wrong, or missing).
+    fn failed(&self, _request: &GateRequest<'_>) {}
 
     /// The node's sessions, given once before the server listens.
     fn attach(&self, _sessions: Arc<dyn SessionsHandle>) {}

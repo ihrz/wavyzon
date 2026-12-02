@@ -189,6 +189,11 @@ pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
+/// Marks a response the server loop must not send: the connection is closed
+/// instead (`GateVerdict::Drop`, see `node::serve_http`).
+#[derive(Debug, Clone, Copy)]
+pub struct Silence;
+
 /// Who a request belongs to: `""` for the node's password, else the owner a
 /// gate named. Sessions remember it (`Session::owner`).
 #[derive(Debug, Clone, Default)]
@@ -207,10 +212,18 @@ async fn auth(State(api): St, mut req: Request, next: Next) -> Response {
         .get(header::AUTHORIZATION)
         .map(|v| v.as_bytes().to_vec())
         .unwrap_or_default();
+    // Gates read the headers (the client's address behind a proxy) while the
+    // request itself moves on below.
+    let headers = if api.gates.is_empty() {
+        Default::default()
+    } else {
+        req.headers().clone()
+    };
     let ask = GateRequest {
         ip,
         path: &path,
         authorization: &got,
+        headers: &headers,
     };
     let mut owner = None;
     for gate in &api.gates {
@@ -225,6 +238,11 @@ async fn auth(State(api): St, mut req: Request, next: Next) -> Response {
                 let status = StatusCode::from_u16(status).unwrap_or(StatusCode::FORBIDDEN);
                 return ApiError::new(status, message).into_response();
             }
+            GateVerdict::Drop => {
+                let mut res = StatusCode::NO_CONTENT.into_response();
+                res.extensions_mut().insert(Silence);
+                return res;
+            }
         }
     }
     let owner = match owner {
@@ -236,7 +254,7 @@ async fn auth(State(api): St, mut req: Request, next: Next) -> Response {
             }
             if !ok {
                 for gate in &api.gates {
-                    gate.failed(ip);
+                    gate.failed(&ask);
                 }
                 return ApiError::new(StatusCode::UNAUTHORIZED, "missing or wrong Authorization header")
                     .into_response();

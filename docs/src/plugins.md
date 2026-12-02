@@ -638,19 +638,23 @@ blocked IPs.
 pub trait Gate: Send + Sync + 'static {
     fn accept(&self, ip: IpAddr) -> bool { true }            // a new TCP connection
     fn check(&self, request: &GateRequest<'_>) -> GateVerdict; // every request
-    fn failed(&self, ip: Option<IpAddr>) {}                   // the password was wrong
+    fn failed(&self, request: &GateRequest<'_>) {}            // the password was wrong or missing
     fn attach(&self, sessions: Arc<dyn SessionsHandle>) {}    // once, before listening
 }
 
 reg.gate(Arc::new(MyGate));
 ```
 
-- `check` sees the client IP, the path and the raw `Authorization` header,
-  and answers:
+- `check` sees the TCP peer's IP (behind a reverse proxy, the proxy's), the
+  path, the raw `Authorization` header and every header (`X-Forwarded-For`,
+  `CF-Connecting-IP`…), and answers:
   - `Pass`: not its business; the next gate, then the node's password;
   - `Public`: the route is reached without credentials (a public page);
   - `Allow { owner }`: authenticated as `owner`;
-  - `Deny { status, message }`: refused with that status and message.
+  - `Deny { status, message }`: refused with that status and message;
+  - `Drop`: refused without an answer, the connection carrying the request is
+    closed (a client blocked behind a proxy, whose own connection `accept`
+    cannot refuse without cutting off the proxy).
 
   Gates are asked in plugin order; the first answer other than `Pass` wins.
 - **Owners sandbox sessions.** The sessions an owner opens, and their
@@ -658,7 +662,8 @@ reg.gate(Arc::new(MyGate));
   as for a session that doesn't exist, and can't resume them. The node's
   password is the owner `""`. A node without gates behaves as before.
 - `accept` returning `false` closes the connection at once, without a byte
-  read or written. `failed` reports a wrong password (for counting).
+  read or written. `failed` reports a request the password refused (wrong or missing: a gate
+  decides what counts).
   `attach` gives a `SessionsHandle` to count sessions and players per owner
   and to close an owner's sessions (a revoked user).
 - Every method runs on the request path: keep them quick, never longer than

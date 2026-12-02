@@ -696,7 +696,7 @@ variables:
   -
     sort: 50
     name: fail2ban
-    description: 'Block an IP after failed logins: <tries>:<window>:<action>, e.g. 3:20d:BLOCK (tries 1-20; window in min, h, d, w, mo or y; BLOCK = 403 forever, IGNORE_BLOCK = connections closed without an answer). The IP is the connection''s: behind a reverse proxy, block at the proxy. Empty = off.'
+    description: 'Block an IP after failed logins: <tries>:<window>:<action>, e.g. 3:20d:BLOCK or 3:10min:IGNORE (tries 1-20; window in min, h, d, w, mo or y; BLOCK = 403 forever, IGNORE_BLOCK = never answered again, IGNORE = not answered for one window). Only wrong credentials count. Behind Cloudflare or a proxy, set Trusted proxies too. Empty = off.'
     env_variable: WAVYZON_PLUGIN_ACCESS_FAIL2BAN
     default_value: ''
     user_viewable: true
@@ -706,3 +706,15 @@ variables:
       - string
       - 'max:40'
       - 'regex:/^[0-9]{1,2}:[0-9]+[A-Za-z]+:[A-Za-z_-]+$/'
+  -
+    sort: 51
+    name: 'Trusted proxies'
+    description: 'Reverse proxies in front of the node, comma-separated: cloudflare and/or addresses or CIDRs (127.0.0.1, 10.0.0.0/8). fail2ban then judges the client they forward and never blocks the proxy. Required with fail2ban behind Cloudflare.'
+    env_variable: WAVYZON_PLUGIN_ACCESS_TRUSTED_PROXIES
+    default_value: ''
+    user_viewable: true
+    user_editable: true
+    rules:
+      - nullable
+      - string
+      - 'max:500'

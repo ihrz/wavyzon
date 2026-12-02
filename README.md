@@ -152,7 +152,8 @@ and the [full reference](docs/src/configuration.md).
 | `LRCLIB_ENABLED`, `LYRICS_ENABLED` | `true` | LRCLIB (synced lyrics) and lyrics.ovh |
 | `WAVYZON_PLUGIN_GENIUS_ACCESS_TOKEN` | | Genius Client Access Token (`WAVYZON_PLUGIN_GENIUS_ENABLED=false` to skip Genius) |
 | `WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN` | | Your admin token (16+ characters): turns on users and the admin center (`/v4/admin-center`) |
-| `WAVYZON_PLUGIN_ACCESS_FAIL2BAN` | | Block IPs after failed logins, e.g. `3:20d:BLOCK` ([format](docs/src/access.md#fail2ban)) |
+| `WAVYZON_PLUGIN_ACCESS_FAIL2BAN` | | Block IPs after failed logins, e.g. `3:20d:BLOCK` or `3:10min:IGNORE` ([format](docs/src/access.md#fail2ban)) |
+| `WAVYZON_PLUGIN_ACCESS_TRUSTED_PROXIES` | | Behind Cloudflare or nginx: `cloudflare`, CIDRs; fail2ban then judges the real client, never the proxy |
 | `WAVYZON_HTTP_ALLOW_PRIVATE` | `false` | Let the HTTP source fetch private / local addresses |
 | `WAVYZON_LOCAL_ROOT` | off | Directory the local-file source may read |
 | `WAVYZON_PLUGINS` | all compiled in | Plugins to enable, comma-separated |

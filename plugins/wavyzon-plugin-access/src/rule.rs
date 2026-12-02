@@ -8,8 +8,12 @@
 //!   `minute(s)`/`min`, `hour(s)`/`h`, `day(s)`/`d`, `week(s)`/`w`,
 //!   `month(s)`/`mo` (30 days), `year(s)`/`y` (365 days). A bare `m` is refused
 //!   (minute or month?). At most 10 years.
-//! - `action`: `BLOCK` (every request answered `403`) or `IGNORE_BLOCK` (the
-//!   connection is closed at accept, nothing is ever answered).
+//! - `action`:
+//!   - `BLOCK`: every request answered `403`, for good;
+//!   - `IGNORE_BLOCK`: never answered, for good (the connection is closed at
+//!     accept; behind a trusted proxy, each request's connection instead);
+//!   - `IGNORE`: never answered for one window, then forgiven; kept in memory
+//!     only. The one to use behind a proxy you can't list (or not sure of).
 use std::fmt;
 use std::time::Duration;
 
@@ -20,6 +24,8 @@ pub enum Action {
     Block,
     /// Dropped at accept: no answer at all.
     IgnoreBlock,
+    /// No answer for one window (`Rule::window`), then forgiven. Never stored.
+    Ignore,
 }
 
 impl Action {
@@ -27,6 +33,7 @@ impl Action {
         match self {
             Action::Block => "BLOCK",
             Action::IgnoreBlock => "IGNORE_BLOCK",
+            Action::Ignore => "IGNORE",
         }
     }
 
@@ -34,6 +41,7 @@ impl Action {
         match s.trim().to_ascii_uppercase().replace('-', "_").as_str() {
             "BLOCK" => Some(Action::Block),
             "IGNORE_BLOCK" => Some(Action::IgnoreBlock),
+            "IGNORE" => Some(Action::Ignore),
             _ => None,
         }
     }
@@ -70,7 +78,8 @@ impl Rule {
             .filter(|n| (1..=MAX_TRIES).contains(n))
             .ok_or_else(|| format!("tries {tries:?} must be a whole number from 1 to {MAX_TRIES}"))?;
         let window = parse_window(window)?;
-        let action = Action::parse(action).ok_or_else(|| format!("action {action:?} must be BLOCK or IGNORE_BLOCK"))?;
+        let action =
+            Action::parse(action).ok_or_else(|| format!("action {action:?} must be BLOCK, IGNORE_BLOCK or IGNORE"))?;
         Ok(Rule { tries, window, action })
     }
 }
@@ -147,7 +156,12 @@ mod tests {
     fn actions() {
         assert_eq!(Rule::parse("1:1d:IGNORE_BLOCK").unwrap().action, Action::IgnoreBlock);
         assert_eq!(Rule::parse("1:1d:ignore-block").unwrap().action, Action::IgnoreBlock);
-        assert!(Rule::parse("1:1d:BAN").unwrap_err().contains("BLOCK or IGNORE_BLOCK"));
+        assert_eq!(Rule::parse("3:10min:ignore").unwrap().action, Action::Ignore);
+        assert!(
+            Rule::parse("1:1d:BAN")
+                .unwrap_err()
+                .contains("BLOCK, IGNORE_BLOCK or IGNORE")
+        );
     }
 
     #[test]

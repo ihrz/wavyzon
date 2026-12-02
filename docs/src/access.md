@@ -19,10 +19,11 @@ the settings below behaves exactly as before.
 | --- | --- | --- |
 | `WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN` | none | Turns users and the admin center on. At least 16 characters; keep it secret, it manages every user. |
 | `WAVYZON_PLUGIN_ACCESS_FAIL2BAN` | none (off) | `<tries>:<window>:<action>`, see [fail2ban](#fail2ban). Works with or without an admin token. |
+| `WAVYZON_PLUGIN_ACCESS_TRUSTED_PROXIES` | none | The reverse proxies in front of the node, comma-separated: `cloudflare` (its published ranges) and/or addresses and CIDRs (`127.0.0.1`, `10.0.0.0/8`). See [behind a proxy](#behind-a-reverse-proxy). |
 | `WAVYZON_PLUGIN_ACCESS_DB` | `$WAVYZON_DATA_DIR/plugins/access/access.db` | The database file (SQLite). |
 
-A wrong `FAIL2BAN` value or a too short admin token stops the node at startup,
-with the reason. Leave `access` out of `WAVYZON_PLUGINS`, or build without the
+A wrong `FAIL2BAN` or `TRUSTED_PROXIES` value, or a too short admin token, stops
+the node at startup, with the reason. Leave `access` out of `WAVYZON_PLUGINS`, or build without the
 `plugin-access` cargo feature, to leave it out entirely.
 
 ## Users and tokens
@@ -75,21 +76,45 @@ owner is saved with the session for resuming after a restart.
   (365 days). A bare `m` is refused (minute or month?). At most 10 years.
 - `action`:
   - `BLOCK`: every request from the IP is answered `403 this address is
-    blocked`;
-  - `IGNORE_BLOCK`: the IP's connections are closed as soon as they are
-    accepted, without a single byte read or written.
+    blocked`, for good;
+  - `IGNORE_BLOCK`: the IP gets no answer at all, for good: its connections
+    are closed as soon as they are accepted, without a byte read or written
+    (behind a trusted proxy, the connection of each of its requests instead);
+  - `IGNORE`: the IP gets no answer for **one window**, then is forgiven. It
+    is kept in memory only (a restart forgives it too) and never written to
+    the database. The safe choice behind a proxy.
 
-`3:20d:BLOCK` = the third failure within 20 days blocks the IP.
+`3:20d:BLOCK` = the third failure within 20 days blocks the IP;
+`3:10min:IGNORE` = the third within 10 minutes silences it for 10 minutes.
 
-A failure is a wrong password or user token, a wrong admin token on
-`/v4/admin/*`, or a wrong magic link code. Blocks are permanent until lifted
-in the admin center, which can also block an IP by hand. The counters survive
-a restart (they are in the database), and at most 50 000 IPs are tracked at
-once (beyond that, new IPs aren't counted and a warning is logged).
+A failure is a **presented** credential that is wrong: a wrong password or
+user token, a wrong admin token on `/v4/admin/*`, or a wrong magic link code.
+A request with no `Authorization` at all (a browser asking for a favicon, a
+crawler, a health check) is refused with `401` but never counted. Blocks are
+permanent until lifted in the admin center, which can also block an IP by hand
+(`BLOCK` or `IGNORE_BLOCK`) and lift an `IGNORE` early. The counters survive a
+restart (they are in the database), and at most 50 000 IPs are tracked at once
+(beyond that, new IPs aren't counted and a warning is logged).
 
-The client IP is the TCP peer: behind a reverse proxy, every request comes
-from the proxy, so fail2ban would block the proxy. Use it on a node reached
-directly, or block at the proxy.
+### Behind a reverse proxy
+
+Behind Cloudflare, nginx or any proxy, every connection comes from the proxy.
+Without `WAVYZON_PLUGIN_ACCESS_TRUSTED_PROXIES`, fail2ban counts every
+client's failures against the proxy and ends up blocking it: with
+`IGNORE_BLOCK`, the node then hangs up on the proxy and everyone gets the
+proxy's error page (Cloudflare's `502`).
+
+List the proxies: `WAVYZON_PLUGIN_ACCESS_TRUSTED_PROXIES=cloudflare` behind
+Cloudflare, `cloudflare,127.0.0.1` behind Cloudflare then a local nginx. For a
+request from a trusted proxy, the client is `CF-Connecting-IP`, else the
+right-most `X-Forwarded-For` entry that isn't a trusted proxy; a trusted proxy
+itself is never counted, blocked, nor refused a connection, and a request whose
+client can't be told is not counted. A blocked client behind it gets `403`
+(`BLOCK`) or the connection of its request closed without an answer
+(`IGNORE_BLOCK`, `IGNORE`): the proxy keeps serving everyone else.
+
+Only list proxies you run or trust: a listed address is believed about who its
+clients are.
 
 ## Admin center
 
@@ -132,12 +157,12 @@ admin token as `Authorization`:
 | `DELETE` | `/v4/admin/users/<id>` | | `204` |
 | `POST` | `/v4/admin/users/<id>/token` | | `{token}` |
 | `POST` | `/v4/admin/users/<id>/link` | | `{code, path, expiresAt}` |
-| `POST` | `/v4/admin/blocks` | `{ip, action?}` | `201` with the blocked IPs |
+| `POST` | `/v4/admin/blocks` | `{ip, action?}` (`BLOCK`, default, or `IGNORE_BLOCK`; a trusted proxy is refused) | `201` with the blocked IPs |
 | `DELETE` | `/v4/admin/blocks/<id>` | | `204` |
 | `POST` | `/v4/claim/<code>` (no token) | | `{name, token}` |
 
 A user is `{id, name, enabled, scopes, createdAt, updatedAt, sessions,
-players}`. Errors use the node's shape (`status`, `error`, `message`).
+players}`; a blocked IP `{id, ip, action, at}`, plus `until` for an `IGNORE`. Errors use the node's shape (`status`, `error`, `message`).
 
 ## How it plugs in
 

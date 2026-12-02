@@ -293,7 +293,10 @@ reg.gate(Arc::new(MaGate));   // impl Gate : accept, check, failed, attach
 - `check` voit l'IP du client, le chemin et l'en-tête `Authorization` brut,
   et répond `Pass` (pas son affaire : gate suivante, puis le mot de passe),
   `Public` (route accessible sans identifiants), `Allow { owner }`
-  (authentifié comme `owner`) ou `Deny { status, message }`. Les gates sont
+  (authentifié comme `owner`), `Deny { status, message }` ou `Drop` (refusé
+  sans réponse : la connexion de la requête est fermée, pour un client bloqué
+  derrière un proxy). `check` voit aussi tous les en-têtes
+  (`X-Forwarded-For`, `CF-Connecting-IP`…). Les gates sont
   interrogées dans l'ordre des plugins ; la première réponse autre que `Pass`
   l'emporte.
 - **Les sessions appartiennent à leur owner** : ses sessions et leurs
@@ -301,7 +304,8 @@ reg.gate(Arc::new(MaGate));   // impl Gate : accept, check, failed, attach
   session`, comme pour une session inexistante, et ne peuvent pas la
   reprendre). Le mot de passe du nœud est l'owner `""`.
 - `accept` à `false` ferme la connexion tout de suite, sans lire ni écrire un
-  octet ; `failed` signale un mauvais mot de passe ; `attach` donne un
+  octet ; `failed` reçoit la requête que le mot de passe a refusée (mauvais ou
+  absent : la gate décide de ce qui compte) ; `attach` donne un
   `SessionsHandle` pour compter et fermer les sessions d'un owner.
 - `reg.root_routes(router)` monte un routeur à la racine du nœud, avec ses
   propres chemins absolus (le `/v4/admin-center` d'`access`) ; ils ne doivent
