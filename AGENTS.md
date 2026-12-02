@@ -77,7 +77,7 @@ before touching the player or voice crates.
 
 ## Commands
 
-Toolchain: stable (pinned by `rust-toolchain.toml`), edition 2024, MSRV 1.85.
+Toolchain: stable (pinned by `rust-toolchain.toml`), edition 2024, MSRV 1.89 (the access plugin's patched SQLite, `libsqlite3-sys` 0.39+, needs it).
 The build compiles libopus statically, so **CMake and a C compiler** are
 needed (`.cargo/config.toml` sets this up). No libdave: DAVE is pure Rust.
 

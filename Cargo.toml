@@ -6,7 +6,7 @@ default-members = ["crates/*"]
 [workspace.package]
 version = "0.2.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.89"
 license = "CC-BY-NC-SA-4.0"
 authors = ["Anaïs Saraiva", "The iHorizon Team"]
 repository = "https://gitlab.com/ihrz/wavyzon"
@@ -76,5 +76,5 @@ regex = "1"
 sha2 = "0.10"
 hmac = "0.12"
 # The admin center's users and blocked IPs (WAVYZON_ACCESS_DB): one SQLite file, compiled in.
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 hex = "0.4"

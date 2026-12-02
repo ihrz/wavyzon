@@ -595,10 +595,10 @@ impl Access {
             q.push_back(now);
             q.len()
         };
-        if let Ok(store) = self.store() {
-            if let Err(e) = store.insert_failure(&index, now, since) {
-                tracing::error!(error = %e, "fail2ban: could not record a failure");
-            }
+        if let Ok(store) = self.store()
+            && let Err(e) = store.insert_failure(&index, now, since)
+        {
+            tracing::error!(error = %e, "fail2ban: could not record a failure");
         }
         if count < rule.tries as usize {
             return None;

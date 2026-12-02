@@ -67,7 +67,11 @@ pub fn clicks(bpm: f64, ms: u64, amplitude: f64, rate: u32, channels: usize) -> 
     while (beat as usize) < n {
         let start = beat.round() as usize;
         for i in start..(start + width).min(n) {
-            let v = if (i - start) % 2 == 0 { amplitude } else { -amplitude };
+            let v = if (i - start).is_multiple_of(2) {
+                amplitude
+            } else {
+                -amplitude
+            };
             out[i * channels..(i + 1) * channels].fill(to_i16(v));
         }
         beat += period;
@@ -206,7 +210,9 @@ pub fn frames_to_samples(frames: &[Frame]) -> Vec<i16> {
 /// Little-endian `i16` bytes (the `Format::Pcm48` wire format) to samples.
 pub fn pcm_from_bytes(bytes: &[u8]) -> Vec<i16> {
     bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|b| i16::from_le_bytes([b[0], b[1]]))
         .collect()
 }

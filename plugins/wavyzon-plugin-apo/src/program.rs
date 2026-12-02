@@ -408,7 +408,7 @@ impl AudioFilter for Engine {
             return;
         }
         let [l, r] = &mut self.ch;
-        for (i, pair) in frame.chunks_exact(CHANNELS).enumerate() {
+        for (i, pair) in frame.as_chunks::<CHANNELS>().0.iter().enumerate() {
             l[i] = pair[0];
             r[i] = pair[1];
         }
@@ -464,7 +464,7 @@ impl AudioFilter for Engine {
                 _ => {}
             }
         }
-        for (i, pair) in frame.chunks_exact_mut(CHANNELS).enumerate() {
+        for (i, pair) in frame.as_chunks_mut::<CHANNELS>().0.iter_mut().enumerate() {
             // An unstable custom IIR must not poison the output.
             pair[0] = if l[i].is_finite() { l[i] } else { 0.0 };
             pair[1] = if r[i].is_finite() { r[i] } else { 0.0 };

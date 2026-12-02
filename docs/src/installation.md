@@ -62,7 +62,7 @@ A prebuilt image is referenced as `registry.gitlab.com/ihrz/wavyzon:latest`.
 
 | Requirement | Why |
 | --- | --- |
-| Rust **1.85+** (stable; `rust-toolchain.toml` selects it) | edition 2024 |
+| Rust **1.89+** (stable; `rust-toolchain.toml` selects it) | edition 2024 |
 | A C compiler and **CMake** | building libopus statically (through `audiopus_sys`) |
 | Linux, macOS or Windows | Linux is what production runs on; the others work for development |
 

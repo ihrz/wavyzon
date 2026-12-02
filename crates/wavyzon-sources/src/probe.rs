@@ -111,10 +111,11 @@ fn sniff_mp3(head: &[u8], total: Option<u64>) -> Sniffed {
         duration_ms: 0,
     };
     let from = usize::try_from(start).unwrap_or(usize::MAX);
-    if let (Some(total), Some((_, kbps))) = (total, find_mp3_frame(head, from.min(head.len()))) {
-        if total > start && kbps > 0 {
-            out.duration_ms = ((total - start) * 8 / kbps as u64) as i64;
-        }
+    if let (Some(total), Some((_, kbps))) = (total, find_mp3_frame(head, from.min(head.len())))
+        && total > start
+        && kbps > 0
+    {
+        out.duration_ms = ((total - start) * 8 / kbps as u64) as i64;
     }
     out
 }

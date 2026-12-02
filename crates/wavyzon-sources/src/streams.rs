@@ -126,25 +126,25 @@ impl AsyncRead for TeeReader {
             Ok(()) => {
                 let new = &buf.filled()[before..];
                 if new.is_empty() {
-                    if buf.remaining() > 0 {
-                        if let Some(w) = this.writer.take() {
-                            let written = w.written();
-                            match w.commit() {
-                                Ok(()) => tracing::debug!(key = %this.key, bytes = written, "track cached to disk"),
-                                Err(e) => {
-                                    inc(&this.metrics.audio_cache.incomplete);
-                                    tracing::warn!(key = %this.key, error = %e, "audio cache skipped an incomplete download");
-                                }
+                    if buf.remaining() > 0
+                        && let Some(w) = this.writer.take()
+                    {
+                        let written = w.written();
+                        match w.commit() {
+                            Ok(()) => tracing::debug!(key = %this.key, bytes = written, "track cached to disk"),
+                            Err(e) => {
+                                inc(&this.metrics.audio_cache.incomplete);
+                                tracing::warn!(key = %this.key, error = %e, "audio cache skipped an incomplete download");
                             }
                         }
                     }
-                } else if let Some(w) = this.writer.as_mut() {
-                    if let Err(e) = io::Write::write_all(w, new) {
-                        inc(&this.metrics.audio_cache.write_failed);
-                        tracing::warn!(key = %this.key, error = %e, "audio cache write failed, playback continues uncached");
-                        if let Some(w) = this.writer.take() {
-                            w.abort();
-                        }
+                } else if let Some(w) = this.writer.as_mut()
+                    && let Err(e) = io::Write::write_all(w, new)
+                {
+                    inc(&this.metrics.audio_cache.write_failed);
+                    tracing::warn!(key = %this.key, error = %e, "audio cache write failed, playback continues uncached");
+                    if let Some(w) = this.writer.take() {
+                        w.abort();
                     }
                 }
             }

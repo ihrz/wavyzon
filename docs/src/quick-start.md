@@ -36,7 +36,7 @@ pictures.
 
 ### Option C: from source
 
-Needs Rust **1.85+**, a C compiler and **CMake** (libopus is built
+Needs Rust **1.89+**, a C compiler and **CMake** (libopus is built
 statically). No `libdave`, no `libopus` package.
 
 ```bash

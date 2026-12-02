@@ -245,10 +245,10 @@ impl Deezer {
     /// expired (Cadence's `session`).
     pub(crate) async fn session(&self, account: &Account) -> Result<Arc<Session>, Failure> {
         let mut slot = account.session().await;
-        if let Some(s) = slot.as_ref() {
-            if Instant::now() < s.expires {
-                return Ok(s.clone());
-            }
+        if let Some(s) = slot.as_ref()
+            && Instant::now() < s.expires
+        {
+            return Ok(s.clone());
         }
         let (results, sid) = self.gw(account, None, "deezer.getUserData", &json!({})).await?;
         let u: UserData = serde_json::from_value(results).map_err(|e| bad_json(NAME, e))?;

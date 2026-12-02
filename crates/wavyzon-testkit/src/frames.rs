@@ -242,7 +242,7 @@ impl FrameSource for MockFrameSource {
             FrameContent::Silence => *out = SILENCE,
             FrameContent::Tone { freq, amplitude } => {
                 let base = position * FRAME_SAMPLES_PER_CHANNEL as u64;
-                for (i, pair) in out.chunks_exact_mut(2).enumerate() {
+                for (i, pair) in out.as_chunks_mut::<2>().0.iter_mut().enumerate() {
                     let s = sine_sample(*freq, *amplitude, 48_000, base + i as u64);
                     pair[0] = s;
                     pair[1] = s;

@@ -337,7 +337,9 @@ mod tests {
         assert_eq!(bytes[400..402], bytes[402..404]);
         // amplitude 0.2 → peak about 6553
         let peak = bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs())
             .max()
             .unwrap();

@@ -121,7 +121,7 @@ impl StripeReader {
             }
             self.filled += n;
         }
-        if self.index % STRIPE_INTERVAL == 0 {
+        if self.index.is_multiple_of(STRIPE_INTERVAL) {
             cbc_decrypt(&self.cipher, &STRIPE_IV, &mut self.chunk[..self.filled]);
         }
         self.index += 1;
@@ -162,7 +162,7 @@ impl AsyncRead for StripeReader {
 /// [`STRIPE_CHUNK`]'s-worth of blocks (each chunk stands alone).
 fn cbc_decrypt(cipher: &Blowfish, iv: &[u8; 8], data: &mut [u8]) {
     let mut prev = *iv;
-    for block in data.chunks_exact_mut(8) {
+    for block in data.as_chunks_mut::<8>().0 {
         let plain_block = BlowfishBlock::clone_from_slice(block);
         let mut work = plain_block;
         cipher.decrypt_block(&mut work);
@@ -178,7 +178,7 @@ fn cbc_decrypt(cipher: &Blowfish, iv: &[u8; 8], data: &mut [u8]) {
 #[cfg(test)]
 pub(crate) fn cbc_encrypt(cipher: &Blowfish, iv: &[u8; 8], data: &mut [u8]) {
     let mut prev = *iv;
-    for block in data.chunks_exact_mut(8) {
+    for block in data.as_chunks_mut::<8>().0 {
         for i in 0..8 {
             block[i] ^= prev[i];
         }

@@ -6,7 +6,9 @@ use wavyzon_audio::{FRAME_SAMPLES, FRAME_SAMPLES_PER_CHANNEL, FRAMES_PER_SECOND,
 
 fn to_frames(samples: &[i16]) -> Vec<Frame> {
     samples
-        .chunks_exact(FRAME_SAMPLES)
+        .as_chunks::<FRAME_SAMPLES>()
+        .0
+        .iter()
         .map(|c| {
             let mut f = [0i16; FRAME_SAMPLES];
             f.copy_from_slice(c);
@@ -49,7 +51,7 @@ pub fn click_samples(rate: u32, bpm: f64, bar: usize, seconds: usize) -> Vec<i16
     let mut pos = 0.0;
     while (pos as usize) < n {
         let start = pos as usize;
-        let amp = if beat % bar == 0 { 0.9 } else { 0.35 };
+        let amp = if beat.is_multiple_of(bar) { 0.9 } else { 0.35 };
         for k in 0..click_len.min(n - start) {
             let env = (-(k as f64) / (click_len as f64 / 5.0)).exp();
             // Broadband click: a few harmonics of 1.5 kHz plus a low thump.

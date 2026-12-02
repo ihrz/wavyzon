@@ -61,7 +61,7 @@ impl Loudness {
     /// Measure any number of interleaved stereo samples.
     pub fn feed_samples(&mut self, f: &[i16]) {
         let per = SAMPLE_RATE / SUB_BLOCKS_PER_SEC;
-        for pair in f.chunks_exact(2) {
+        for pair in f.as_chunks::<2>().0 {
             let (left, right) = (pair[0] as f64 / 32768.0, pair[1] as f64 / 32768.0);
             self.peak = self.peak.max(left.abs().max(right.abs()));
             let wl = self.hp[0].process(self.shelf[0].process(left));

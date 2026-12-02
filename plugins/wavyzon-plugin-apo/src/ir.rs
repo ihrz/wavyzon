@@ -133,7 +133,7 @@ fn to_48k(rate: u32, channels: &[Vec<f32>]) -> Vec<Vec<f32>> {
     let mut out = vec![0.0f64; out_len * 2];
     let n = rs.read(&mut out);
     let mut res = vec![Vec::with_capacity(n); channels.len()];
-    for frame in out[..n * 2].chunks_exact(2) {
+    for frame in out[..n * 2].as_chunks::<2>().0 {
         for (c, ch) in res.iter_mut().enumerate() {
             ch.push((frame[c] / scale as f64) as f32);
         }

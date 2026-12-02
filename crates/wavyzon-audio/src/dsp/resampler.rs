@@ -100,7 +100,7 @@ impl Resampler {
     pub fn write(&mut self, interleaved: &[i16]) {
         self.left.reserve(interleaved.len() / 2);
         self.right.reserve(interleaved.len() / 2);
-        for pair in interleaved.chunks_exact(2) {
+        for pair in interleaved.as_chunks::<2>().0 {
             self.left.push(pair[0] as f64);
             self.right.push(pair[1] as f64);
         }

@@ -343,8 +343,8 @@ impl Deck {
         let step = r.step();
         let got = r.read(&mut self.float_buf[..2 * n]);
         let rate = self.rate as f64;
-        for i in 0..got {
-            self.pos_buf[i] = (first + i as f64 * step) * 1000.0 / rate;
+        for (i, pos) in self.pos_buf[..got].iter_mut().enumerate() {
+            *pos = (first + i as f64 * step) * 1000.0 / rate;
         }
         self.stretch.write(&self.float_buf[..2 * got], &self.pos_buf[..got]);
         got > 0

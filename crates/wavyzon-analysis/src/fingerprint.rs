@@ -284,10 +284,10 @@ impl Registry {
     pub fn store(&self, f: Arc<Fingerprint>) {
         let k = f.key();
         let mut r = self.inner.lock();
-        if r.items.insert(k.clone(), f).is_some() {
-            if let Some(pos) = r.order.iter().position(|o| *o == k) {
-                r.order.remove(pos);
-            }
+        if r.items.insert(k.clone(), f).is_some()
+            && let Some(pos) = r.order.iter().position(|o| *o == k)
+        {
+            r.order.remove(pos);
         }
         r.order.push_back(k);
         while r.order.len() > REGISTRY_SIZE {

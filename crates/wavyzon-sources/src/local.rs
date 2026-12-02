@@ -151,10 +151,10 @@ impl Source for LocalSource {
         let mut tracks = Vec::with_capacity(files.len());
         for f in files {
             // re-check: entries may be symlinks pointing outside the root
-            if let Ok(canon) = self.resolve(&f.to_string_lossy()).await {
-                if let Ok(t) = self.file_track(&canon).await {
-                    tracks.push(t);
-                }
+            if let Ok(canon) = self.resolve(&f.to_string_lossy()).await
+                && let Ok(t) = self.file_track(&canon).await
+            {
+                tracks.push(t);
             }
         }
         if tracks.is_empty() {

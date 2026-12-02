@@ -175,7 +175,7 @@ impl Analyzer {
             return;
         }
         self.loud.feed_samples(f);
-        for pair in f.chunks_exact(2) {
+        for pair in f.as_chunks::<2>().0 {
             let (l, r) = (pair[0] as f64 / 32768.0, pair[1] as f64 / 32768.0);
             self.mid[self.filled] = (l + r) * 0.5;
             self.side[self.filled] = (l - r) * 0.5;

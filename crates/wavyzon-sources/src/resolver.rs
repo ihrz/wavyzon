@@ -449,10 +449,10 @@ impl Sources {
                 res
             }
         };
-        if self.0.prefetch_on_load {
-            if let Some(first) = res.tracks.first() {
-                self.enqueue(first.clone());
-            }
+        if self.0.prefetch_on_load
+            && let Some(first) = res.tracks.first()
+        {
+            self.enqueue(first.clone());
         }
         res
     }
@@ -472,22 +472,21 @@ impl Sources {
         if let Some(isrc) = isrc_identifier(id) {
             return self.load_isrc(&isrc).await;
         }
-        if let Some((prefix, seed)) = id.split_once(':') {
-            if let Some(rec_prefix) = prefix.strip_suffix("rec") {
-                if let Some(s) =
-                    self.0.ordered.iter().find(|s| {
-                        s.recommender().is_some() && s.search_prefix() == Some(&format!("{rec_prefix}search"))
-                    })
-                {
-                    return self.recommend_load(s.clone(), seed.trim()).await;
-                }
-            }
+        if let Some((prefix, seed)) = id.split_once(':')
+            && let Some(rec_prefix) = prefix.strip_suffix("rec")
+            && let Some(s) = self
+                .0
+                .ordered
+                .iter()
+                .find(|s| s.recommender().is_some() && s.search_prefix() == Some(&format!("{rec_prefix}search")))
+        {
+            return self.recommend_load(s.clone(), seed.trim()).await;
         }
         for s in &self.0.ordered {
-            if let Some(p) = s.search_prefix() {
-                if let Some(q) = id.strip_prefix(p).and_then(|r| r.strip_prefix(':')) {
-                    return self.search(s.clone(), q.trim()).await;
-                }
+            if let Some(p) = s.search_prefix()
+                && let Some(q) = id.strip_prefix(p).and_then(|r| r.strip_prefix(':'))
+            {
+                return self.search(s.clone(), q.trim()).await;
             }
         }
         let mut query = id;
@@ -646,31 +645,29 @@ impl Sources {
 
     async fn mirror(&self, mut t: Track) -> Result<Track, Failure> {
         let key = t.key();
-        if t.isrc.is_empty() {
-            if let Some(s) = self.0.by_name.get(&t.source) {
-                if let Ok(full) = s.track(&t.identifier).await {
-                    if !full.isrc.is_empty() {
-                        t.isrc = full.isrc;
-                        if t.duration_ms == 0 {
-                            t.duration_ms = full.duration_ms;
-                        }
-                    }
-                }
+        if t.isrc.is_empty()
+            && let Some(s) = self.0.by_name.get(&t.source)
+            && let Ok(full) = s.track(&t.identifier).await
+            && !full.isrc.is_empty()
+        {
+            t.isrc = full.isrc;
+            if t.duration_ms == 0 {
+                t.duration_ms = full.duration_ms;
             }
         }
         t.isrc = normalize_isrc(&t.isrc);
         if !t.isrc.is_empty() {
             for (i, p) in self.0.playback.iter().enumerate() {
                 let Some(l) = p.isrc_lookup() else { continue };
-                if let Ok(hit) = l.by_isrc(&t.isrc).await {
-                    if within_drift(t.duration_ms, hit.duration_ms) {
-                        inc(&self.0.metrics.mirror.isrc);
-                        if i > 0 {
-                            inc(&self.0.metrics.fallback.mirror);
-                        }
-                        self.0.mirrors.set(key, Some(hit.clone()));
-                        return Ok(hit);
+                if let Ok(hit) = l.by_isrc(&t.isrc).await
+                    && within_drift(t.duration_ms, hit.duration_ms)
+                {
+                    inc(&self.0.metrics.mirror.isrc);
+                    if i > 0 {
+                        inc(&self.0.metrics.fallback.mirror);
                     }
+                    self.0.mirrors.set(key, Some(hit.clone()));
+                    return Ok(hit);
                 }
             }
         }
@@ -860,14 +857,13 @@ impl Sources {
         if playable.is_stream || self.0.heads.contains(&key) {
             return;
         }
-        if let Some(disk) = &self.0.disk {
-            if disk
+        if let Some(disk) = &self.0.disk
+            && disk
                 .store
                 .find_prefix(&format!("{}-", Self::disk_key(&playable)))
                 .is_some()
-            {
-                return;
-            }
+        {
+            return;
         }
         let mut stream = match p.open(&playable, 0).await {
             Ok(s) => s,

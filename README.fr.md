@@ -8,7 +8,7 @@
 
 <br>
 
-[![Rust](https://img.shields.io/badge/Rust-1.85%2B-B7410E?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/Rust-1.89%2B-B7410E?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org)
 [![Discord Voice](https://img.shields.io/badge/voice%20gateway-v8-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.com/developers/docs/topics/voice-connections)
 [![DAVE](https://img.shields.io/badge/E2EE-DAVE-2ea44f?style=for-the-badge)](https://daveprotocol.com)
 [![Lavalink v4](https://img.shields.io/badge/Lavalink-v4%20compatible-ff69b4?style=for-the-badge)](docs/src/lavalink.md)
@@ -116,7 +116,7 @@ docker compose up -d            # écoute sur 127.0.0.1:2333, données dans le v
 
 ### 🦀 Depuis les sources
 
-Il faut Rust 1.85+, un compilateur C et CMake (libopus est compilée et liée
+Il faut Rust 1.89+, un compilateur C et CMake (libopus est compilée et liée
 statiquement, rien d'autre à installer).
 
 ```bash

@@ -56,7 +56,7 @@ impl DeckDsp {
             self.bass_ready = true;
         }
         let cut = 1.0 - gain;
-        for s in f.chunks_exact_mut(2) {
+        for s in f.as_chunks_mut::<2>().0 {
             let (l, r) = (s[0] as f64, s[1] as f64);
             s[0] = clip(l - cut * self.bass_left.process(l));
             s[1] = clip(r - cut * self.bass_right.process(r));
@@ -73,7 +73,7 @@ impl DeckDsp {
             self.sweep_right.high_pass(cutoff_hz, SAMPLE_RATE);
             self.sweep_hz = cutoff_hz;
         }
-        for s in f.chunks_exact_mut(2) {
+        for s in f.as_chunks_mut::<2>().0 {
             s[0] = clip(self.sweep_left.process(s[0] as f64));
             s[1] = clip(self.sweep_right.process(s[1] as f64));
         }
@@ -83,7 +83,7 @@ impl DeckDsp {
         if !self.bass_ready {
             return;
         }
-        for s in f.chunks_exact(2) {
+        for s in f.as_chunks::<2>().0 {
             self.bass_left.process(s[0] as f64);
             self.bass_right.process(s[1] as f64);
         }

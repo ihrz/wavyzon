@@ -274,7 +274,7 @@ impl Effects {
         }
         let eq = self.configure_eq(&f.eq);
         let dt = 1.0 / SAMPLE_RATE as f64;
-        for s in out.chunks_exact_mut(2) {
+        for s in out.as_chunks_mut::<2>().0 {
             let (mut l, mut r) = (s[0] as f64, s[1] as f64);
             if let Some(k) = f.karaoke {
                 let level = k.level.clamp(0.0, 1.0) * wet[WET_KARAOKE];

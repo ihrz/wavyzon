@@ -1058,7 +1058,7 @@ async fn udp_loop(inner: Arc<Inner>, udp: Arc<UdpSocket>) {
         let mut st = inner.state.lock();
         st.rtp_seen += 1;
         let nth = st.faults.drop_every_nth_rtp as u64;
-        if st.faults.drop_all_rtp || (nth > 0 && st.rtp_seen % nth == 0) {
+        if st.faults.drop_all_rtp || (nth > 0 && st.rtp_seen.is_multiple_of(nth)) {
             st.dropped += 1;
             continue;
         }

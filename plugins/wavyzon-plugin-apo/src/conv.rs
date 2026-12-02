@@ -190,7 +190,7 @@ mod tests {
         let mut c = Convolver::new(Arc::new(Kernel::new(&h)));
         let mut s = Scratch::default();
         let mut got = x.clone();
-        for block in got.chunks_exact_mut(BLOCK) {
+        for block in got.as_chunks_mut::<BLOCK>().0 {
             c.process(block, &mut s);
         }
         for (i, (g, w)) in got.iter().zip(&want).enumerate() {

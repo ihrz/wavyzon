@@ -99,7 +99,7 @@ impl AudioFilter for Bitcrush {
     fn process(&mut self, frame: &mut [f32]) {
         let wet = self.cfg.mix;
         let dry = 1.0 - wet;
-        for pair in frame.chunks_exact_mut(CHANNELS) {
+        for pair in frame.as_chunks_mut::<CHANNELS>().0 {
             if self.countdown == 0 {
                 for (ch, s) in pair.iter().enumerate() {
                     self.held[ch] = self.quantise(*s);

@@ -255,10 +255,10 @@ impl SoundCloud {
         if !st.client_id.is_empty() && st.client_id != rejected && st.expires.is_some_and(|e| now < e) {
             return Ok(st.client_id.clone());
         }
-        if st.failed_until.is_some_and(|f| now < f) {
-            if let Some(f) = &st.last_failure {
-                return Err(f.clone());
-            }
+        if st.failed_until.is_some_and(|f| now < f)
+            && let Some(f) = &st.last_failure
+        {
+            return Err(f.clone());
         }
         match self.scrape().await {
             Ok(id) => {

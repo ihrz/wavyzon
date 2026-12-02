@@ -25,7 +25,7 @@ DAVE est en Rust pur).
 
 ### Depuis les sources
 
-Prérequis : Rust **1.85+** (sélectionné par `rust-toolchain.toml`), un
+Prérequis : Rust **1.89+** (sélectionné par `rust-toolchain.toml`), un
 compilateur C et **CMake** (pour compiler libopus statiquement). Pas de
 `libdave`, pas de paquet `libopus`, pas de `pkg-config` à configurer.
 

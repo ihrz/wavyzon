@@ -627,10 +627,10 @@ impl Playable for Deezer {
 
     /// Resolve the stream URL early; the resolver does the head prefetch.
     async fn warm(&self, track: &Track) {
-        if self.streaming() {
-            if let Err(e) = self.media_url(&track.identifier).await {
-                tracing::debug!(track = %track.key(), error = %e, "warm failed");
-            }
+        if self.streaming()
+            && let Err(e) = self.media_url(&track.identifier).await
+        {
+            tracing::debug!(track = %track.key(), error = %e, "warm failed");
         }
     }
 }

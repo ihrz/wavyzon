@@ -89,10 +89,11 @@ impl Mp3Layout {
                     continue;
                 }
                 let next_at = (pos + h.size) as usize;
-                if let Some(next) = buf.get(next_at..).and_then(parse_frame_header) {
-                    if next.bitrate == self.bitrate && next.rate == self.rate {
-                        return Some(pos);
-                    }
+                if let Some(next) = buf.get(next_at..).and_then(parse_frame_header)
+                    && next.bitrate == self.bitrate
+                    && next.rate == self.rate
+                {
+                    return Some(pos);
                 }
             }
         }
