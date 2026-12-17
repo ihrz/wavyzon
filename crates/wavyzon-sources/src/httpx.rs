@@ -489,12 +489,27 @@ pub fn is_private_ip(ip: IpAddr) -> bool {
                 return is_private_ip(IpAddr::V4(v4));
             }
             let s = v6.segments();
+            // Deprecated IPv4-compatible `::a.b.c.d` (not `::` or `::1`): judge
+            // by the embedded IPv4, so e.g. `::7f00:1` counts as loopback.
+            if s[..6].iter().all(|&x| x == 0) && !(s[6] == 0 && (s[7] == 0 || s[7] == 1)) {
+                let v4 = std::net::Ipv4Addr::new(
+                    (s[6] >> 8) as u8,
+                    (s[6] & 0xff) as u8,
+                    (s[7] >> 8) as u8,
+                    (s[7] & 0xff) as u8,
+                );
+                return is_private_ip(IpAddr::V4(v4));
+            }
             v6.is_loopback()
                 || v6.is_unspecified()
                 || v6.is_multicast()
-                || (s[0] & 0xfe00) == 0xfc00
-                || (s[0] & 0xffc0) == 0xfe80
-                || (s[0] == 0x2001 && s[1] == 0x0db8)
+                || (s[0] & 0xfe00) == 0xfc00 // fc00::/7  unique-local
+                || (s[0] & 0xffc0) == 0xfe80 // fe80::/10 link-local
+                || (s[0] & 0xffc0) == 0xfec0 // fec0::/10 site-local (deprecated)
+                || (s[0] == 0x2001 && s[1] == 0x0db8) // 2001:db8::/32 documentation
+                || s[0] == 0x2002 // 2002::/16 6to4
+                || (s[0] == 0x2001 && s[1] == 0x0000) // 2001::/32 Teredo
+                || (s[0] == 0x0064 && s[1] == 0xff9b) // 64:ff9b::/96 (+/48) NAT64
         }
     }
 }
@@ -753,8 +768,15 @@ mod tests {
         assert!(is_private_ip("100.64.0.1".parse().unwrap()));
         assert!(is_private_ip("::ffff:192.168.0.1".parse().unwrap()));
         assert!(is_private_ip("fd00::1".parse().unwrap()));
+        // Exotic IPv6 that tunnels/maps to a private target or must be blocked.
+        assert!(is_private_ip("::7f00:1".parse().unwrap())); // ::a.b.c.d -> 127.0.0.1
+        assert!(is_private_ip("2002:a00:1::1".parse().unwrap())); // 6to4
+        assert!(is_private_ip("64:ff9b::a00:1".parse().unwrap())); // NAT64
+        assert!(is_private_ip("2001::1".parse().unwrap())); // Teredo
+        assert!(is_private_ip("fec0::1".parse().unwrap())); // site-local
         assert!(!is_private_ip("1.1.1.1".parse().unwrap()));
         assert!(!is_private_ip("2606:4700::1111".parse().unwrap()));
+        assert!(!is_private_ip("2001:4860:4860::8888".parse().unwrap())); // Google DNS, public
     }
 
     #[tokio::test]

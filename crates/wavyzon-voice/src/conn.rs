@@ -97,8 +97,21 @@ fn is_zero(v: &i32) -> bool {
     *v == 0
 }
 
+/// Host of a WebSocket authority (`host[:port]`, no scheme), lowercased with
+/// any trailing dot removed. Handles a bracketed IPv6 literal (`[::1]:443`).
+fn host_of(authority: &str) -> String {
+    let h = authority.split('/').next().unwrap_or("");
+    let h = if let Some(after) = h.strip_prefix('[') {
+        after.split(']').next().unwrap_or(after)
+    } else {
+        h.rsplit_once(':').map(|(host, _)| host).unwrap_or(h)
+    };
+    h.trim_end_matches('.').to_ascii_lowercase()
+}
+
 impl Server {
-    /// Whether every field needed to dial is present.
+    /// Whether every field needed to dial is present AND the endpoint points
+    /// at a Discord voice server (or loopback, for a local `ws://` test).
     pub fn valid(&self) -> bool {
         !self.session_id.is_empty()
             && !self.token.is_empty()
@@ -106,6 +119,30 @@ impl Server {
             && !self.guild_id.is_empty()
             && !self.user_id.is_empty()
             && !self.channel_id.is_empty()
+            && self.endpoint_allowed()
+    }
+
+    /// The bot only ever relays Discord's own voice endpoint
+    /// (`c-….discord.media:443`). A client-supplied `endpoint` is otherwise an
+    /// SSRF/UDP-reflector primitive: the node opens a WebSocket to it, then —
+    /// from the voice `Ready` that peer sends — fires UDP at any host:port.
+    /// So accept only Discord-owned hosts over `wss://`/no-scheme, and plain
+    /// `ws://` only to loopback (the documented local-test form).
+    fn endpoint_allowed(&self) -> bool {
+        const DISCORD: [&str; 5] = [
+            "discord.media",
+            "discord.gg",
+            "discord.com",
+            "discordapp.com",
+            "discordapp.net",
+        ];
+        let e = self.endpoint.as_str();
+        if let Some(rest) = e.strip_prefix("ws://") {
+            let host = host_of(rest);
+            return host == "localhost" || host == "127.0.0.1" || host == "::1";
+        }
+        let host = host_of(e.strip_prefix("wss://").unwrap_or(e));
+        DISCORD.iter().any(|d| host == *d || host.ends_with(&format!(".{d}")))
     }
 
     /// The voice region from the endpoint host (`c-dfw09-…` → `dfw`).
@@ -884,6 +921,37 @@ mod tests {
     }
 
     #[test]
+    fn endpoint_must_be_discord_or_loopback() {
+        let ok = |e: &str| {
+            Server {
+                endpoint: e.into(),
+                session_id: "s".into(),
+                token: "t".into(),
+                guild_id: "1".into(),
+                user_id: "2".into(),
+                channel_id: "3".into(),
+                ..Default::default()
+            }
+            .valid()
+        };
+        // Real Discord endpoints (with/without scheme and port) and loopback ws.
+        assert!(ok("c-dfw09-1a2b.discord.media:443"));
+        assert!(ok("wss://x.discord.media"));
+        assert!(ok("brazil11120.discord.media:443"));
+        assert!(ok("ws://127.0.0.1:9000"));
+        assert!(ok("ws://localhost:9000"));
+        // SSRF / reflector attempts: internal hosts, arbitrary domains, and
+        // look-alike suffixes must all be refused.
+        assert!(!ok("ws://10.0.0.5:6379"));
+        assert!(!ok("ws://169.254.169.254"));
+        assert!(!ok("wss://10.0.0.5:443"));
+        assert!(!ok("wss://attacker.tld"));
+        assert!(!ok("wss://x.discord.media.attacker.tld"));
+        assert!(!ok("wss://discord.media.attacker.tld"));
+        assert!(!ok("evil.internal:443"));
+    }
+
+    #[test]
     fn close_codes() {
         for c in [1000, 4004, 4006, 4014, 4022] {
             assert!(is_terminal(c), "{c}");
@@ -896,7 +964,7 @@ mod tests {
     #[test]
     fn server_json_shape() {
         let s: Server = serde_json::from_str(
-            r#"{"guildId":"1","userId":"2","channelId":"3","sessionId":"s","token":"t","endpoint":"e"}"#,
+            r#"{"guildId":"1","userId":"2","channelId":"3","sessionId":"s","token":"t","endpoint":"x.discord.media"}"#,
         )
         .unwrap();
         assert!(s.valid());
