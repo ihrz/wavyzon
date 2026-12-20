@@ -83,6 +83,16 @@ impl TestNode {
     }
 
     /// Stop gracefully (saves the state file when configured).
+    /// Stop the node the way a crash or `kill -9` does: no graceful shutdown,
+    /// no state file, plugins never told.
+    pub fn crash(mut self) {
+        if let Some(t) = self.task.take() {
+            t.abort();
+        }
+        // dropping the sender would fire the shutdown signal
+        std::mem::forget(self.stop.take());
+    }
+
     pub async fn stop(mut self) {
         if let Some(s) = self.stop.take() {
             let _ = s.send(());
@@ -134,7 +144,7 @@ pub fn test_plugins(tone: Arc<ToneSource>, extra: &[(&str, &str)]) -> Vec<Arc<dy
 /// answers". Plugins read the process environment, which tests leave alone.
 // The early return and `extra` are only used with the feature.
 #[cfg_attr(
-    not(any(feature = "plugin-genius", feature = "plugin-access")),
+    not(any(feature = "plugin-genius", feature = "plugin-access", feature = "plugin-takeover")),
     allow(unused_variables)
 )]
 #[allow(clippy::needless_return)]
@@ -151,6 +161,22 @@ fn hermetic(p: Arc<dyn Plugin>, extra: &[(&str, &str)]) -> Arc<dyn Plugin> {
             })
             .collect();
         return Arc::new(wavyzon_plugin_access::AccessPlugin::with_settings(settings));
+    }
+    // Takeover: off unless a test sets WAVYZON_PLUGIN_TAKEOVER_* in `extra`
+    // (it would checkpoint every test node's sessions).
+    #[cfg(feature = "plugin-takeover")]
+    if p.manifest().name == wavyzon_plugin_takeover::NAME {
+        let mut env: HashMap<String, String> = [("enabled", "false")]
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        for (k, v) in extra {
+            if let Some(key) = k.strip_prefix("WAVYZON_PLUGIN_TAKEOVER_") {
+                env.insert(key.to_ascii_lowercase(), v.to_string());
+            }
+        }
+        let settings = wavyzon_plugin_takeover::Settings::from_lookup(|k| env.get(k).cloned()).unwrap();
+        return Arc::new(wavyzon_plugin_takeover::TakeoverPlugin::with_settings(settings));
     }
     #[cfg(feature = "plugin-genius")]
     if p.manifest().name == wavyzon_plugin_genius::NAME {

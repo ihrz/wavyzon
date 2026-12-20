@@ -14,6 +14,7 @@
 //! | Lyrics | [`LyricsProvider`] | `/v1/lyrics`, `/v4/lyrics` (asked before lyrics.ovh) |
 //! | Gates | [`Gate`] | who a request is, before the node's password; sessions per owner |
 //! | Root routes | [`axum::Router`] | absolute paths at the node's root |
+//! | State keepers | [`StateKeeper`] (given a [`NodeState`]) | resumable sessions kept across restarts, crashes included |
 //!
 //! See `docs/src/plugins.md` in the repository for a full guide.
 
@@ -24,6 +25,7 @@ mod gate;
 mod lyrics;
 mod plugin;
 mod source;
+mod state;
 mod track;
 
 pub use async_trait::async_trait;
@@ -37,4 +39,5 @@ pub use gate::{ClientIp, Gate, GateRequest, GateVerdict, SessionsHandle};
 pub use lyrics::{Lyrics, LyricsLine, LyricsProvider};
 pub use plugin::{API_VERSION, EventListener, Plugin, PluginContext, PluginError, PluginManifest, Registry};
 pub use source::{Format, IsrcLookup, Playable, Recommender, Source, Stream};
+pub use state::{NodeState, RestoreSummary, StateKeeper};
 pub use track::{LoadResult, LoadType, Playlist, Track};

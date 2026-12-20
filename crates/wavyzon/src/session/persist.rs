@@ -1,5 +1,7 @@
 //! Saving resumable sessions on shutdown and restoring them on start (port of
-//! Cadence's `internal/session/persist.go`).
+//! Cadence's `internal/session/persist.go`). The same snapshot, as bytes, is
+//! what state keeper plugins checkpoint and restore (`snapshot_json`,
+//! `restore_json`).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -135,6 +137,23 @@ impl Manager {
         st
     }
 
+    /// The resuming sessions as state-file JSON, or `None` when there is none
+    /// (what state keeper plugins checkpoint). Unlike [`Manager::save`], the
+    /// node keeps talking to its clients.
+    pub fn snapshot_json(&self) -> Option<Vec<u8>> {
+        let st = self.snapshot();
+        if st.sessions.is_empty() {
+            return None;
+        }
+        match serde_json::to_vec(&st) {
+            Ok(raw) => Some(raw),
+            Err(e) => {
+                tracing::error!(error = %e, "could not serialize the sessions snapshot");
+                None
+            }
+        }
+    }
+
     /// Write every resuming session to `path` (atomically) and stop sending
     /// messages, so clients don't see the shutdown's `cleanup` events.
     /// Returns how many sessions were saved.
@@ -163,7 +182,14 @@ impl Manager {
             Err(e) => return Err(e.into()),
         };
         std::fs::remove_file(path).map_err(PersistError::Consume)?;
-        let st: SavedState = serde_json::from_slice(&raw)?;
+        self.restore_json(&raw).await
+    }
+
+    /// Recreate the sessions of a snapshot (the state file's bytes, or what a
+    /// state keeper saved). Sessions whose resume window has passed, or whose
+    /// id exists already (the state file was restored first), are skipped.
+    pub async fn restore_json(&self, raw: &[u8]) -> Result<RestoreReport, PersistError> {
+        let st: SavedState = serde_json::from_slice(raw)?;
         if st.version != STATE_VERSION {
             return Err(PersistError::Version(st.version));
         }
@@ -174,7 +200,7 @@ impl Manager {
         };
         for ss in st.sessions {
             let timeout = Duration::from_millis(ss.timeout_ms.max(0) as u64);
-            if timeout.is_zero() || age >= timeout {
+            if timeout.is_zero() || age >= timeout || self.get(&ss.id).is_some() {
                 rep.skipped += 1;
                 continue;
             }

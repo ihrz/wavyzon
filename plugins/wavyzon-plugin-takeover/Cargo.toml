@@ -1,0 +1,19 @@
+[package]
+name = "wavyzon-plugin-takeover"
+description = "Wavyzon plugin: checkpoints the resumable sessions so a restart, even after a crash, rejoins voice and resumes the music"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+wavyzon-plugin.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

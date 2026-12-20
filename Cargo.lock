@@ -3393,6 +3393,7 @@ dependencies = [
  "wavyzon-plugin-example",
  "wavyzon-plugin-flowery",
  "wavyzon-plugin-genius",
+ "wavyzon-plugin-takeover",
  "wavyzon-sources",
  "wavyzon-testkit",
  "wavyzon-voice",
@@ -3520,6 +3521,16 @@ dependencies = [
  "url",
  "wavyzon-plugin",
  "wavyzon-sources",
+]
+
+[[package]]
+name = "wavyzon-plugin-takeover"
+version = "0.2.0"
+dependencies = [
+ "parking_lot 0.12.5",
+ "tokio",
+ "tracing",
+ "wavyzon-plugin",
 ]
 
 [[package]]

@@ -62,7 +62,13 @@ plugins/wavyzon-plugin-access/    users (own `wz_` tokens + rights), sessions sa
                                   GateVerdict::Drop); SQLite (rusqlite bundled), IPs
                                   sealed AES-256-GCM + HMAC index (ip.key). A gate: off until
                                   WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN or _FAIL2BAN is set
-docs/                 mdBook (docs/src/SUMMARY.md is the index)
+plugins/wavyzon-plugin-takeover/  a state keeper (on by default): checkpoints the resumable sessions
+                                  (NodeState::snapshot, the state-file JSON) to its data dir every
+                                  INTERVAL_MS (5000), restores them at start (after WAVYZON_STATE_FILE,
+                                  skipping existing ids), so a crash resumes playback too; stops when
+                                  NodeState::alive() is false, never deleting the last checkpoint then
+docs/                 mdBook (docs/src/SUMMARY.md is the index; docs/src/bundled-plugins.md lists
+                      every bundled plugin: keep it current when adding one)
 assets/               logo, banner, mono icon (+ assets/README.md brand guide)
 contrib/pelican/      Pelican/Pterodactyl egg: edit install.sh, icon.png or gen.py, then
                       regenerate egg-wavyzon.yaml + egg-pterodactyl-wavyzon.json (never by
@@ -177,7 +183,9 @@ peer index read; 0700 state dir; mirror fallback miss caching.
   ISRC/title to `WAVYZON_PLAYBACK_SOURCES` when they cannot play.
 - New: HTTP and local sources, plugins, `pluginFilters` (an unknown or
   rejected plugin filter is a documented `400`), `closeReason` on `/v1`
-  `WebSocketClosedEvent`.
+  `WebSocketClosedEvent`, crash-proof resume (the `takeover` plugin on the
+  state keeper API: `Registry::state_keeper`, `NodeState`, `StateKeeper`;
+  `Manager::snapshot_json`/`restore_json` skip existing session ids).
 - `WAVYZON_CROSSFADE_MS` (default 3000): the `nextTrack` crossfades in before
   the current track ends (`auto_crossfade_locked` in `gapless.rs`), with the
   same `finished` + adoption events as a gapless swap. `0` = Cadence's strict

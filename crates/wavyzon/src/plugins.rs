@@ -20,6 +20,8 @@ pub fn compiled_in() -> Vec<Arc<dyn Plugin>> {
         wavyzon_plugin_genius::plugin(),
         #[cfg(feature = "plugin-access")]
         wavyzon_plugin_access::plugin(),
+        #[cfg(feature = "plugin-takeover")]
+        wavyzon_plugin_takeover::plugin(),
     ]
 }
 

@@ -39,7 +39,7 @@ These are Cadence's settings with the `CADENCE_` prefix renamed to
 | `WAVYZON_RESUME_TIMEOUT_SECONDS` | `300` | > 0 | How long players survive a disconnected client when resuming is enabled. Clients can override it per session. |
 | `WAVYZON_NORMALIZE` | `true` | | Level every track to the same loudness, using its analysis. |
 | `WAVYZON_NORMALIZE_LUFS` | `-14` | −30 – −5 | Loudness target for levelling, in LUFS. |
-| `WAVYZON_STATE_FILE` | off | | Where to save sessions and players on graceful shutdown, so a restart resumes playback where it stopped. |
+| `WAVYZON_STATE_FILE` | off | | Where to save sessions and players on graceful shutdown, so a restart resumes playback where it stopped. A crash writes nothing: the [takeover](takeover.md) plugin covers that with checkpoints. |
 
 ## Sources
 
@@ -104,7 +104,7 @@ mirrored to another playback source and a warning is logged at startup.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `WAVYZON_PLUGINS` | all compiled in | Comma-separated plugin names to enable, in registration order (`example,lyrics`). **Empty enables every plugin compiled into the binary** (the default build compiles in `example`, `apo`, `flowery`, `genius` and `access`, cargo features `plugin-example`, `plugin-apo`, `plugin-flowery`, `plugin-genius` and `plugin-access`). Naming a plugin that isn't compiled in stops the node at startup, and so does a plugin built for another `API_VERSION`. |
+| `WAVYZON_PLUGINS` | all compiled in | Comma-separated plugin names to enable, in registration order (`example,lyrics`). **Empty enables every plugin compiled into the binary** (the default build compiles in `example`, `apo`, `flowery`, `genius`, `access` and `takeover`, cargo features `plugin-example`, `plugin-apo`, `plugin-flowery`, `plugin-genius`, `plugin-access` and `plugin-takeover`; see [Bundled plugins](bundled-plugins.md)). Naming a plugin that isn't compiled in stops the node at startup, and so does a plugin built for another `API_VERSION`. |
 | `WAVYZON_PLUGIN_<NAME>_<KEY>` | | Settings for one plugin. `<NAME>` is the plugin name upper-cased with `-` turned into `_`; the plugin receives `<key>` lower-cased. `WAVYZON_PLUGIN_EXAMPLE_AMPLITUDE=0.5` → `ctx.setting("amplitude") == Some("0.5")`. |
 | `WAVYZON_PLUGIN_APO_DIR` | `$WAVYZON_DATA_DIR/plugins/apo` | Presets directory of the [`apo` filter](apo.md): Equalizer APO `.txt` files and their impulse responses. A path that isn't a directory stops the node at startup. |
 | `WAVYZON_PLUGIN_FLOWERY_ENABLED` | `true` | The [Flowery TTS](flowery-tts.md) source (`ftts://`). `false` registers no source; leaving `flowery` out of `WAVYZON_PLUGINS` does not load the plugin at all. |
@@ -118,6 +118,8 @@ mirrored to another playback source and a warning is logged at startup.
 | `WAVYZON_PLUGIN_ACCESS_FAIL2BAN` | none | `<tries>:<window>:<action>`, e.g. `3:20d:BLOCK` or `3:10min:IGNORE` ([format](access.md#fail2ban)). A wrong value stops the node at startup. |
 | `WAVYZON_PLUGIN_ACCESS_TRUSTED_PROXIES` | none | Reverse proxies in front of the node (`cloudflare`, CIDRs): fail2ban judges the client they forward, never the proxy ([behind a proxy](access.md#behind-a-reverse-proxy)). |
 | `WAVYZON_PLUGIN_ACCESS_DB` | `$WAVYZON_DATA_DIR/plugins/access/access.db` | The users' SQLite file (`ip.key` next to it). |
+| `WAVYZON_PLUGIN_TAKEOVER_ENABLED` | `true` | [Takeover](takeover.md): checkpoints the resumable sessions so a restart, even a crash, rejoins voice and resumes. `false` = graceful-only resume (`WAVYZON_STATE_FILE`). |
+| `WAVYZON_PLUGIN_TAKEOVER_INTERVAL_MS` | `5000` | Checkpoint interval (250–300 000 ms): the most playback a crash can rewind. |
 
 
 ## Example `.env`

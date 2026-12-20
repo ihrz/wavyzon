@@ -12,11 +12,12 @@ and implements one trait, `Plugin`. It can add:
 | [HTTP routes](#5-http-routes) | an `axum::Router` | `/v1/plugins/<name>/…` |
 | [Lyrics providers](#6-lyrics-providers) | `LyricsProvider` | `/v1/lyrics`, `/v4/lyrics` |
 | [Gates](#7-gates) | `Gate` (+ root routes) | who a request is, before the node's password |
+| [State keepers](#8-state-keepers) | `StateKeeper` (given a `NodeState`) | resumable sessions kept across restarts, crashes included |
 
 The complete, tested example used throughout this page lives in
 [`plugins/wavyzon-plugin-example`](https://gitlab.com/ihrz/wavyzon/-/tree/main/plugins/wavyzon-plugin-example).
 
-Four real plugins ship with the node, each also a model to copy:
+Five real plugins ship with the node, each also a model to copy (the full list, with what each one does and how to turn it on or off: [Bundled plugins](bundled-plugins.md)):
 
 | Plugin | Adds | Docs |
 | --- | --- | --- |
@@ -24,6 +25,7 @@ Four real plugins ship with the node, each also a model to copy:
 | [`flowery`](https://gitlab.com/ihrz/wavyzon/-/tree/main/plugins/wavyzon-plugin-flowery) | a playable source for `ftts://` links, streamed with `wavyzon-sources`' shared `HttpClient` | [Flowery TTS](flowery-tts.md) |
 | [`genius`](https://gitlab.com/ihrz/wavyzon/-/tree/main/plugins/wavyzon-plugin-genius) | a lyrics provider asked before lyrics.ovh | [Genius lyrics](genius-lyrics.md) |
 | [`access`](https://gitlab.com/ihrz/wavyzon/-/tree/main/plugins/wavyzon-plugin-access) | a gate and root routes: users, sandboxed sessions, admin center, fail2ban (off until configured) | [Users & admin center](access.md) |
+| [`takeover`](https://gitlab.com/ihrz/wavyzon/-/tree/main/plugins/wavyzon-plugin-takeover) | a state keeper: checkpoints the resumable sessions, so a restart (a crash included) resumes playback | [Takeover](takeover.md) |
 
 ## How plugins are loaded
 
@@ -678,6 +680,46 @@ mounts under `/v1/plugins/<name>`. They must not overlap the node's routes
 or another plugin's: the node won't start. Requests go through the gates and
 the node's authentication like any other; a gate answers `Public` for the
 pages anyone may open.
+
+## 8. State keepers
+
+A state keeper keeps the node's **resumable sessions** across restarts. The node
+already writes `WAVYZON_STATE_FILE` on a graceful shutdown; a state keeper can
+do more, for instance survive crashes (the bundled [`takeover`](takeover.md)
+plugin checkpoints every few seconds) or keep the state in a database.
+
+```rust
+#[async_trait]
+pub trait StateKeeper: Send + Sync + 'static {
+    /// Once at startup, after the node restored its own state file and before
+    /// it listens: restore here, then keep `state` (start checkpoints).
+    async fn start(&self, state: Arc<dyn NodeState>);
+    /// Graceful shutdown, while the sessions still exist.
+    async fn before_shutdown(&self) {}
+}
+
+#[async_trait]
+pub trait NodeState: Send + Sync + 'static {
+    /// The resumable sessions as JSON (the state file's layout), or `None`.
+    fn snapshot(&self) -> Option<Vec<u8>>;
+    /// Recreate a snapshot's sessions: players rejoin voice and resume.
+    async fn restore(&self, raw: &[u8]) -> Result<RestoreSummary, String>;
+    /// `false` once the node is gone.
+    fn alive(&self) -> bool { true }
+}
+```
+
+Register one with `registry.state_keeper(Arc::new(MyKeeper))`. Rules:
+
+- `snapshot` is cheap (no I/O) and only holds sessions whose client enabled
+  resuming; treat its bytes as opaque, and as secret (session ids, voice
+  tokens): store them owner-only.
+- `restore` skips sessions whose resume window has passed since the snapshot,
+  and sessions that exist already (the state file is restored first), so
+  restoring an old or duplicate snapshot is harmless.
+- When `alive()` turns `false` the node is gone: stop writing, and above all
+  don't delete your last snapshot because `snapshot()` returned `None`.
+- Every failure is logged and counted; none may stop the node.
 
 ## Putting it together
 

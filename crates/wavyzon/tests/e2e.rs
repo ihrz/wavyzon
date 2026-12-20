@@ -260,6 +260,113 @@ async fn state_is_saved_on_shutdown_and_restored_on_start() {
     n2.stop().await;
 }
 
+/// Takeover: a crash (no graceful shutdown, so no state file) still resumes:
+/// the restarted node restores the last checkpoint, rejoins voice and plays
+/// the track from its checkpointed position.
+#[cfg(feature = "plugin-takeover")]
+#[tokio::test]
+async fn takeover_resumes_playback_after_a_crash() {
+    let dir = Arc::new(TempDir::new());
+    let env = [
+        ("WAVYZON_PLUGIN_TAKEOVER_ENABLED", "true"),
+        ("WAVYZON_PLUGIN_TAKEOVER_INTERVAL_MS", "250"),
+    ];
+    let n = start_in(dir.clone(), &env).await;
+    let gw = MockVoiceGateway::start().await.unwrap();
+    let c = n.client("v4").await;
+    let sid = c.session_id().to_string();
+    c.update_session(json!({ "resuming": true, "timeout": 120 }))
+        .await
+        .unwrap();
+    c.voice_update("42", &voice(&gw, "vs1")).await.unwrap();
+    c.update_player(
+        "42",
+        json!({ "track": { "encoded": tone_encoded(440, 600_000), "userData": { "requester": "9" } }, "position": 61_000, "volume": 77 }),
+        false,
+    )
+    .await
+    .unwrap();
+    c.wait_for_guild_event("42", EventType::TrackStartEvent, WAIT)
+        .await
+        .unwrap();
+
+    let checkpoint = dir
+        .0
+        .join("data")
+        .join("plugins")
+        .join("takeover")
+        .join("checkpoint.json");
+    let deadline = std::time::Instant::now() + WAIT;
+    loop {
+        let raw = std::fs::read_to_string(&checkpoint).unwrap_or_default();
+        if raw.contains(&sid) && raw.contains("\"guildId\":\"42\"") {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no checkpoint with the player: {raw}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let (_, stats) = call(Method::GET, &n.url("/v1/plugins/takeover"), None).await;
+    assert!(stats["checkpoints"].as_u64().unwrap() >= 1, "{stats}");
+    n.crash();
+
+    let n2 = start_in(dir.clone(), &env).await;
+    assert!(n2.sessions.get(&sid).is_some(), "the crashed node's session is back");
+    let c2 = TestClient::builder(&n2.base)
+        .password(PASSWORD)
+        .user_id("123")
+        .api("v4")
+        .resume(&sid)
+        .connect()
+        .await
+        .unwrap();
+    assert!(c2.resumed());
+    let p = c2.get_player("42").await.unwrap();
+    assert_eq!(p["volume"], 77);
+    assert_eq!(p["track"]["info"]["identifier"], "440:600000");
+    assert_eq!(p["track"]["userData"]["requester"], "9");
+    let pos = p["state"]["position"].as_i64().unwrap();
+    assert!((61_000..70_000).contains(&pos), "resumed near its position: {pos}");
+    assert!(
+        n2.tone.opens().iter().any(|o| o.1 >= 61_000),
+        "opened at the checkpointed position: {:?}",
+        n2.tone.opens()
+    );
+    // it rejoined voice on its own, with the saved voice server
+    let deadline = std::time::Instant::now() + WAIT;
+    loop {
+        let p = c2.get_player("42").await.unwrap();
+        if p["state"]["connected"] == true {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "not reconnected to voice: {p}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let (_, stats) = call(Method::GET, &n2.url("/v1/plugins/takeover"), None).await;
+    assert_eq!(stats["restored"]["sessions"], 1, "{stats}");
+    assert_eq!(stats["restored"]["players"], 1, "{stats}");
+    n2.stop().await;
+}
+
+/// Without takeover a crash loses the sessions (only a graceful shutdown
+/// writes the state file).
+#[tokio::test]
+async fn a_crash_without_takeover_resumes_nothing() {
+    let dir = Arc::new(TempDir::new());
+    let n = start_in(dir.clone(), &[]).await;
+    let c = n.client("v4").await;
+    let sid = c.session_id().to_string();
+    c.update_session(json!({ "resuming": true, "timeout": 120 }))
+        .await
+        .unwrap();
+    n.crash();
+    let n2 = start_in(dir.clone(), &[]).await;
+    assert!(n2.sessions.get(&sid).is_none());
+    n2.stop().await;
+}
+
 #[tokio::test]
 async fn expired_saved_sessions_are_not_restored() {
     let dir = Arc::new(TempDir::new());

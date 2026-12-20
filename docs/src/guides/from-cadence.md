@@ -77,6 +77,10 @@ rotation and benching, same range seeks).
   `LYRICS_ENABLED`, `LYRICS_API_URL`, `LYRICS_PROXY`, `lyrics_total`), LRCLIB
   with timed lines (`LRCLIB_*`, `lrclib_total`) and the `genius` plugin
   (`lyrics_plugin_total`), asked in `WAVYZON_LYRICS_ORDER`.
+- The `takeover` plugin (on by default): checkpoints of the resumable
+  sessions every `WAVYZON_PLUGIN_TAKEOVER_INTERVAL_MS`, so a crash resumes
+  playback too (Cadence only resumes after a graceful shutdown, from its state
+  file). Built on the new state keeper plugin API.
 - `WAVYZON_CROSSFADE_MS` (default `3000`): the `nextTrack` crossfades in
   before the current track ends instead of Cadence's strict gapless swap.
   Set it to `0` for Cadence's behaviour.

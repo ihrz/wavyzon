@@ -29,6 +29,8 @@
 
 # Extending Wavyzon
 
+- [Bundled plugins](bundled-plugins.md)
+  - [Takeover](takeover.md)
 - [Writing plugins](plugins.md)
 
 # Internals & operations
@@ -47,4 +49,5 @@
 
 - [Introduction](fr/introduction.md)
 - [Démarrage rapide](fr/quick-start.md)
+- [Plugins fournis](fr/plugins-fournis.md)
 - [Écrire des plugins](fr/plugins.md)

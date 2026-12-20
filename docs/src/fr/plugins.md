@@ -11,11 +11,17 @@ et implémente un trait, `Plugin`. Il peut ajouter :
 | [Écouteurs d'événements](#4-écouteurs-dévénements) | `EventListener` | chaque événement de chaque lecteur |
 | [Routes HTTP](#5-routes-http) | un `axum::Router` | `/v1/plugins/<nom>/…` |
 | [Gates](#6-gates) | `Gate` (+ routes à la racine) | qui est une requête, avant le mot de passe du nœud |
+| [Gardiens d'état](#7-gardiens-détat) | `StateKeeper` (avec un `NodeState`) | sessions reprenables gardées d'un redémarrage à l'autre, crash compris |
 
 L'exemple complet et testé utilisé sur cette page se trouve dans
 [`plugins/wavyzon-plugin-example`](https://gitlab.com/ihrz/wavyzon/-/tree/main/plugins/wavyzon-plugin-example).
 La [version anglaise](../plugins.md) de ce guide contient le code intégral de
 chaque exemple.
+
+Les plugins livrés avec le nœud (dont `access`, l'**authentification** par
+utilisateur, et `takeover`, la reprise après un crash) sont listés dans
+[Plugins fournis](plugins-fournis.md), avec ce que chacun fait et comment
+l'activer ou le couper.
 
 ## Chargement des plugins
 
@@ -310,6 +316,25 @@ reg.gate(Arc::new(MaGate));   // impl Gate : accept, check, failed, attach
 - `reg.root_routes(router)` monte un routeur à la racine du nœud, avec ses
   propres chemins absolus (le `/v4/admin-center` d'`access`) ; ils ne doivent
   chevaucher ni ceux du nœud ni ceux d'un autre plugin.
+
+## 7. Gardiens d'état
+
+Un gardien d'état (`StateKeeper`) garde les **sessions reprenables** d'un
+redémarrage à l'autre. Le nœud écrit déjà `WAVYZON_STATE_FILE` à l'arrêt propre ;
+un gardien peut aller plus loin, par exemple survivre à un crash (le plugin
+[`takeover`](../takeover.md) enregistre un point de reprise toutes les quelques
+secondes) ou garder l'état dans une base de données.
+
+Il s'enregistre avec `registry.state_keeper(Arc::new(MonGardien))`. Au
+démarrage, après le state file du nœud et avant l'écoute, `start` reçoit un
+`NodeState` : `snapshot()` donne les sessions reprenables en JSON (le format du
+state file, à traiter comme opaque et secret : identifiants de session et jetons
+vocaux), `restore(octets)` les recrée (chaque lecteur rejoint son salon vocal et
+reprend sa piste), en sautant les sessions expirées ou déjà présentes.
+`before_shutdown` est appelé à l'arrêt propre, quand les sessions existent
+encore. Quand `alive()` passe à `false`, le nœud a disparu : arrêtez d'écrire,
+sans effacer votre dernier point de reprise. Le détail est dans la
+[version anglaise](../plugins.md#8-state-keepers).
 
 ## Activer un plugin dans le nœud
 

@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use axum::Router;
 use serde::Serialize;
 
-use crate::{Event, FilterFactory, Gate, LyricsProvider, Source};
+use crate::{Event, FilterFactory, Gate, LyricsProvider, Source, StateKeeper};
 
 /// Version of this API. The node refuses plugins built for another major.
 pub const API_VERSION: u32 = 1;
@@ -76,6 +76,7 @@ pub struct Registry {
     pub(crate) lyrics: Vec<Arc<dyn LyricsProvider>>,
     pub(crate) gates: Vec<Arc<dyn Gate>>,
     pub(crate) root_routes: Vec<(String, Router)>,
+    pub(crate) state_keepers: Vec<Arc<dyn StateKeeper>>,
     current: Option<String>,
 }
 
@@ -113,6 +114,12 @@ impl Registry {
     /// Decide who requests are before the node's password (see [`Gate`]).
     pub fn gate(&mut self, gate: Arc<dyn Gate>) -> &mut Self {
         self.gates.push(gate);
+        self
+    }
+
+    /// Keep the node's resumable sessions across restarts (see [`StateKeeper`]).
+    pub fn state_keeper(&mut self, keeper: Arc<dyn StateKeeper>) -> &mut Self {
+        self.state_keepers.push(keeper);
         self
     }
 
@@ -155,6 +162,9 @@ impl Registry {
     pub fn gates(&self) -> &[Arc<dyn Gate>] {
         &self.gates
     }
+    pub fn state_keepers(&self) -> &[Arc<dyn StateKeeper>] {
+        &self.state_keepers
+    }
     /// Take the routers out (the server mounts them once).
     pub fn take_routes(&mut self) -> Vec<(String, Router)> {
         std::mem::take(&mut self.routes)
@@ -188,7 +198,7 @@ impl Registry {
 pub trait Plugin: Send + Sync + 'static {
     fn manifest(&self) -> PluginManifest;
 
-    /// Register sources, filters, listeners, lyrics providers, gates and routes. Called once, in
+    /// Register sources, filters, listeners, lyrics providers, gates, state keepers and routes. Called once, in
     /// plugin order, before the server starts listening.
     async fn register(&self, ctx: &PluginContext, registry: &mut Registry) -> Result<(), PluginError>;
 

@@ -13,7 +13,9 @@ use tokio_util::sync::CancellationToken;
 use tower_http::normalize_path::NormalizePath;
 use wavyzon_analysis::{Offline, Registry as Fingerprints};
 use wavyzon_player::filter_registry;
-use wavyzon_plugin::{ClientIp, Failure, Gate, Plugin, SessionsHandle, Stream, Track};
+use wavyzon_plugin::{
+    ClientIp, Failure, Gate, NodeState, Plugin, RestoreSummary, SessionsHandle, StateKeeper, Stream, Track, async_trait,
+};
 use wavyzon_sources::Sources;
 
 use crate::api::{self, Api, VERSION};
@@ -33,6 +35,8 @@ pub struct Node {
     pub sessions: Arc<Manager>,
     pub sources: Sources,
     pub plugins: Vec<Arc<dyn Plugin>>,
+    /// Plugins that keep the resumable sessions across restarts.
+    state_keepers: Vec<Arc<dyn StateKeeper>>,
     router: Router,
     peers: Option<Arc<Pool>>,
     stop_peers: CancellationToken,
@@ -128,6 +132,7 @@ impl Node {
         sessions.set_stats(Arc::new(move || {
             weak.upgrade().map(|a| a.stats_v4()).unwrap_or_default()
         }));
+        let state_keepers = registry.state_keepers().to_vec();
         let router = api::router(api.clone(), registry.take_routes(), registry.take_root_routes());
         Ok(Self {
             config,
@@ -135,6 +140,7 @@ impl Node {
             sessions,
             sources,
             plugins: loaded.plugins,
+            state_keepers,
             router,
             peers,
             stop_peers: CancellationToken::new(),
@@ -151,19 +157,29 @@ impl Node {
         NormalizePath::trim_trailing_slash(self.router.clone())
     }
 
-    /// Restore sessions saved by the last shutdown (`WAVYZON_STATE_FILE`).
+    /// Restore sessions saved by the last shutdown (`WAVYZON_STATE_FILE`),
+    /// then start the state keeper plugins (which restore their own snapshot,
+    /// skipping the sessions the state file brought back).
     pub async fn restore(&self) {
-        let Some(path) = &self.config.state_file else { return };
-        match self.sessions.restore(path).await {
-            Err(e) => tracing::error!(file = %path.display(), error = %e, "could not restore saved sessions"),
-            Ok(rep) if rep.sessions + rep.skipped > 0 => tracing::info!(
-                sessions = rep.sessions,
-                players = rep.players,
-                expired = rep.skipped,
-                age_ms = rep.age.as_millis() as u64,
-                "restored sessions from the last shutdown"
-            ),
-            Ok(_) => {}
+        if let Some(path) = &self.config.state_file {
+            match self.sessions.restore(path).await {
+                Err(e) => tracing::error!(file = %path.display(), error = %e, "could not restore saved sessions"),
+                Ok(rep) if rep.sessions + rep.skipped > 0 => tracing::info!(
+                    sessions = rep.sessions,
+                    players = rep.players,
+                    expired = rep.skipped,
+                    age_ms = rep.age.as_millis() as u64,
+                    "restored sessions from the last shutdown"
+                ),
+                Ok(_) => {}
+            }
+        }
+        if self.state_keepers.is_empty() {
+            return;
+        }
+        let state: Arc<dyn NodeState> = Arc::new(StateView(Arc::downgrade(&self.sessions)));
+        for k in &self.state_keepers {
+            k.start(state.clone()).await;
         }
     }
 
@@ -208,6 +224,10 @@ impl Node {
     /// Save state, destroy sessions (closing voice) and stop plugins.
     pub async fn shutdown(&self) {
         self.stop_peers.cancel();
+        // State keepers see the sessions one last time, before they close.
+        for k in &self.state_keepers {
+            k.before_shutdown().await;
+        }
         if let Some(path) = &self.config.state_file {
             match self.sessions.save(path) {
                 Ok(n) => tracing::info!(file = %path.display(), sessions = n, "saved sessions for resume"),
@@ -224,6 +244,32 @@ impl Node {
 /// The sessions as gates see them: counted and closed per owner. Weak, so a
 /// plugin holding it never keeps the manager alive.
 struct SessionsView(Weak<Manager>);
+
+/// The resumable sessions as state keepers see them. Weak, like
+/// [`SessionsView`]: a plugin's checkpoint task never keeps the manager alive.
+struct StateView(Weak<Manager>);
+
+#[async_trait]
+impl NodeState for StateView {
+    fn snapshot(&self) -> Option<Vec<u8>> {
+        self.0.upgrade()?.snapshot_json()
+    }
+
+    fn alive(&self) -> bool {
+        self.0.strong_count() > 0
+    }
+
+    async fn restore(&self, raw: &[u8]) -> Result<RestoreSummary, String> {
+        let m = self.0.upgrade().ok_or("the node is shutting down")?;
+        let rep = m.restore_json(raw).await.map_err(|e| e.to_string())?;
+        Ok(RestoreSummary {
+            sessions: rep.sessions,
+            players: rep.players,
+            skipped: rep.skipped,
+            age_ms: rep.age.as_millis() as u64,
+        })
+    }
+}
 
 impl SessionsHandle for SessionsView {
     fn counts(&self) -> std::collections::HashMap<String, (usize, usize)> {

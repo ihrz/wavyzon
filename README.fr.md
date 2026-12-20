@@ -94,6 +94,8 @@ le nœud audio en Go derrière *greed*, par l'équipe [iHorizon](https://gitlab.
 - [Plugin Flowery TTS](plugins/wavyzon-plugin-flowery) : synthèse vocale avec les identifiants `ftts://` de LavaSrc, pour que `source: "ftts"` de lavalink-client fonctionne (activé par défaut, sans clé d'API)
 - [Plugin Genius](plugins/wavyzon-plugin-genius) : paroles depuis Genius, le fournisseur suivant quand Genius n'en a pas (activé par défaut ; `WAVYZON_PLUGIN_GENIUS_ACCESS_TOKEN` recommandé)
 - [Plugin Access](docs/src/access.md) : utilisateurs avec leurs propres tokens et droits, sessions et lecteurs isolés par utilisateur, centre d'admin sur `/v4/admin-center` et fail2ban (inactif tant que `WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN` ou `_FAIL2BAN` n'est pas réglé)
+- [Plugin Takeover](docs/src/takeover.md) : un point de reprise des sessions reprenables toutes les 5 s, pour qu'un redémarrage, même un crash, rejoigne le salon vocal et reprenne la musique là où elle en était (actif par défaut)
+- Tous les plugins fournis, ce qu'ils font et comment les activer : [Plugins fournis](docs/src/fr/plugins-fournis.md)
 
 ### 🔁 **Exploitation**
 
@@ -155,6 +157,7 @@ et la [référence complète](docs/src/configuration.md) (en anglais).
 | `WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN` | | Ton token admin (16 caractères ou plus) : active les utilisateurs et le centre d'admin (`/v4/admin-center`) |
 | `WAVYZON_PLUGIN_ACCESS_FAIL2BAN` | | Bloque les IP après des échecs de connexion, par ex. `3:20d:BLOCK` ou `3:10min:IGNORE` ([format](docs/src/access.md#fail2ban)) |
 | `WAVYZON_PLUGIN_ACCESS_TRUSTED_PROXIES` | | Derrière Cloudflare ou nginx : `cloudflare`, des CIDR ; fail2ban juge alors le vrai client, jamais le proxy |
+| `WAVYZON_PLUGIN_TAKEOVER_ENABLED` | `true` | Reprise même après un crash : point de reprise toutes les `WAVYZON_PLUGIN_TAKEOVER_INTERVAL_MS` (5000) ([takeover](docs/src/takeover.md)) |
 | `WAVYZON_HTTP_ALLOW_PRIVATE` | `false` | Autoriser la source HTTP à joindre des adresses privées / locales |
 | `WAVYZON_LOCAL_ROOT` | désactivé | Dossier que la source de fichiers locaux peut lire |
 | `WAVYZON_PLUGINS` | tous ceux compilés | Plugins à activer, séparés par des virgules |

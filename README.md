@@ -93,6 +93,8 @@ team.
 - [Flowery TTS plugin](plugins/wavyzon-plugin-flowery): text-to-speech with LavaSrc's `ftts://` identifiers, so lavalink-client's `source: "ftts"` works (on by default, no API key)
 - [Genius lyrics plugin](plugins/wavyzon-plugin-genius): lyrics from Genius, the next provider when Genius has none (on by default; `WAVYZON_PLUGIN_GENIUS_ACCESS_TOKEN` recommended)
 - [Access plugin](docs/src/access.md): users with their own tokens and rights, sessions and players sandboxed per user, an admin center at `/v4/admin-center` and fail2ban (off until `WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN` or `_FAIL2BAN` is set)
+- [Takeover plugin](docs/src/takeover.md): checkpoints the resumable sessions every 5 s, so a restart, even a crash, rejoins voice and resumes the music where it was (on by default)
+- Every bundled plugin, what it does and how to turn it on or off: [Bundled plugins](docs/src/bundled-plugins.md)
 
 ### 🔁 **Operations**
 
@@ -154,6 +156,7 @@ and the [full reference](docs/src/configuration.md).
 | `WAVYZON_PLUGIN_ACCESS_ADMIN_TOKEN` | | Your admin token (16+ characters): turns on users and the admin center (`/v4/admin-center`) |
 | `WAVYZON_PLUGIN_ACCESS_FAIL2BAN` | | Block IPs after failed logins, e.g. `3:20d:BLOCK` or `3:10min:IGNORE` ([format](docs/src/access.md#fail2ban)) |
 | `WAVYZON_PLUGIN_ACCESS_TRUSTED_PROXIES` | | Behind Cloudflare or nginx: `cloudflare`, CIDRs; fail2ban then judges the real client, never the proxy |
+| `WAVYZON_PLUGIN_TAKEOVER_ENABLED` | `true` | Crash-proof resume: checkpoints every `WAVYZON_PLUGIN_TAKEOVER_INTERVAL_MS` (5000) ([takeover](docs/src/takeover.md)) |
 | `WAVYZON_HTTP_ALLOW_PRIVATE` | `false` | Let the HTTP source fetch private / local addresses |
 | `WAVYZON_LOCAL_ROOT` | off | Directory the local-file source may read |
 | `WAVYZON_PLUGINS` | all compiled in | Plugins to enable, comma-separated |

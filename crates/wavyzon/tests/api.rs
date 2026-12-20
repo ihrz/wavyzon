@@ -115,6 +115,9 @@ async fn info_lists_plugins_sources_and_filters() {
     if cfg!(feature = "plugin-access") {
         want.push("access");
     }
+    if cfg!(feature = "plugin-takeover") {
+        want.push("takeover");
+    }
     assert_eq!(names, want);
     let (status, plugins) = call(Method::GET, &n.url("/v1/plugins"), None).await;
     assert_eq!(status, 200);
@@ -762,7 +765,8 @@ async fn metrics_are_exposed() {
         + usize::from(cfg!(feature = "plugin-apo"))
         + usize::from(cfg!(feature = "plugin-flowery"))
         + usize::from(cfg!(feature = "plugin-genius"))
-        + usize::from(cfg!(feature = "plugin-access"));
+        + usize::from(cfg!(feature = "plugin-access"))
+        + usize::from(cfg!(feature = "plugin-takeover"));
     let plugins = format!("wavyzon_plugins {count}");
     for needle in [
         "# TYPE wavyzon_players gauge",
