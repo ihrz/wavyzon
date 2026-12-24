@@ -139,6 +139,6 @@ WAVYZON_AUDIO_CACHE_DIR=/var/lib/wavyzon/cache
 - [ ] Only trusted plugins compiled in and enabled.
 - [ ] `/metrics` scraped and the alerts from [Observability](observability.md) set up.
 - [ ] `WAVYZON_STATE_FILE` + client resuming for painless deploys.
-- [ ] Disk cache on a volume with room for `WAVYZON_AUDIO_CACHE_GB`.
+- [ ] Disk cache on a volume with room for `WAVYZON_AUDIO_CACHE_GB` (unbounded if set to `-1`).
 - [ ] Source credentials (Spotify) set; proxies configured if your IP gets rate-limited.
 - [ ] `WAVYZON_PLAYOUT_DELAY_MS` measured if you show synced lyrics.

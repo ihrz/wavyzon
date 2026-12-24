@@ -97,7 +97,7 @@ variables = [
     var("Audio cache directory", "WAVYZON_AUDIO_CACHE_DIR", "/home/container/cache",
         "Disk cache directory (empty = disabled).", ["nullable", "string", "max:200"]),
     var("Audio cache size (GB)", "WAVYZON_AUDIO_CACHE_GB", "5",
-        "Disk cache limit (1-1000).", ["required", "integer", "between:1,1000"]),
+        "Disk cache limit in GB (1-1000, or -1 for unlimited).", ["required", "integer", "between:-1,1000"]),
     var("Loudness normalization", "WAVYZON_NORMALIZE", "true",
         "Bring every track to the same loudness.", BOOL),
     var("Target LUFS", "WAVYZON_NORMALIZE_LUFS", "-14",

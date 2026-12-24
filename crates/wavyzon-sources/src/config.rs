@@ -207,8 +207,10 @@ pub struct SourcesConfig {
     /// `WAVYZON_AUDIO_CACHE_DIR`: disk cache of repeat-played tracks. Unset
     /// disables it.
     pub audio_cache_dir: Option<PathBuf>,
-    /// `WAVYZON_AUDIO_CACHE_GB` (default 20, 1–1000).
-    pub audio_cache_gb: u64,
+    /// `WAVYZON_AUDIO_CACHE_GB` (default 20, 1–1000, or `-1` = unlimited).
+    /// `None` = unlimited: no size cap, so the disk cache grows until the disk
+    /// is full (the operator's choice; the one opt-out of "bounded everything").
+    pub audio_cache_gb: Option<u64>,
     /// `WAVYZON_PREFETCH_ON_LOAD` (default `true`): preload the first result
     /// of every `load`.
     pub prefetch_on_load: bool,
@@ -236,7 +238,7 @@ impl Default for SourcesConfig {
             search_order: list("deezer,applemusic,spotify,soundcloud"),
             playback_order: list("deezer,soundcloud"),
             audio_cache_dir: None,
-            audio_cache_gb: 20,
+            audio_cache_gb: Some(20),
             prefetch_on_load: true,
             deezer: DeezerConfig::default(),
             spotify: SpotifyConfig::default(),
@@ -268,7 +270,6 @@ impl SourcesConfig {
             Some("0" | "false" | "no" | "off") => false,
             _ => d,
         };
-        let num = |k: &str, d: u64| s(k).and_then(|v| v.parse().ok()).unwrap_or(d);
         let mut c = Self::default();
         if let Some(v) = s("WAVYZON_SEARCH_ORDER") {
             c.search_order = list(&v);
@@ -280,7 +281,15 @@ impl SourcesConfig {
             c.playback_order = list(&v);
         }
         c.audio_cache_dir = s("WAVYZON_AUDIO_CACHE_DIR").map(PathBuf::from);
-        c.audio_cache_gb = num("WAVYZON_AUDIO_CACHE_GB", 20).clamp(1, 1000);
+        // `-1` (or any negative) means an unlimited cache: no size cap, so the
+        // disk cache grows until the disk is full. Otherwise 1–1000 GB; unset or
+        // not a number keeps the default. Parsed as i64 so the sign is seen
+        // (`num` is u64 and would drop `-1` back to the default).
+        c.audio_cache_gb = match s("WAVYZON_AUDIO_CACHE_GB").and_then(|v| v.parse::<i64>().ok()) {
+            Some(n) if n < 0 => None,
+            Some(n) => Some((n as u64).clamp(1, 1000)),
+            None => Some(20),
+        };
         c.prefetch_on_load = flag("WAVYZON_PREFETCH_ON_LOAD", true);
         c.deezer.enabled = flag("DEEZER_ENABLED", true);
         c.deezer.arl = secrets(&s("DEEZER_ARL").unwrap_or_default());
@@ -396,7 +405,7 @@ mod tests {
         assert_eq!(c.search_order, ["deezer", "soundcloud"]);
         assert_eq!(c.lyrics_order, ["lrclib", "lyrics.ovh", "genius"]);
         assert!(!c.lrclib.enabled);
-        assert_eq!(c.audio_cache_gb, 1000);
+        assert_eq!(c.audio_cache_gb, Some(1000));
         assert!(!c.http.block_private);
         assert!(!c.soundcloud.enabled);
         assert_eq!(c.local.root, Some(PathBuf::from("/music")));
@@ -412,6 +421,21 @@ mod tests {
         assert!(!c.http.block_private);
         assert!(!c.http.enabled);
         assert_eq!(c.playback_order, ["tone"]);
+    }
+
+    #[test]
+    fn audio_cache_gb_minus_one_is_unlimited() {
+        let read = |v: &str| {
+            let env: HashMap<&str, &str> = [("WAVYZON_AUDIO_CACHE_GB", v)].into();
+            SourcesConfig::from_lookup(|k| env.get(k).map(|s| s.to_string())).audio_cache_gb
+        };
+        assert_eq!(read("-1"), None, "-1 means unlimited (no cap)");
+        assert_eq!(read("-42"), None, "any negative is unlimited");
+        assert_eq!(read("200"), Some(200));
+        assert_eq!(read("0"), Some(1), "0 is floored to 1 GB");
+        assert_eq!(read("9999"), Some(1000), "capped at 1000 GB");
+        assert_eq!(read("huge"), Some(20), "a non-number keeps the default");
+        assert_eq!(SourcesConfig::default().audio_cache_gb, Some(20));
     }
 
     #[test]

@@ -221,12 +221,12 @@
         },
         {
             "name": "Audio cache size (GB)",
-            "description": "Disk cache limit (1-1000).",
+            "description": "Disk cache limit in GB (1-1000, or -1 for unlimited).",
             "env_variable": "WAVYZON_AUDIO_CACHE_GB",
             "default_value": "5",
             "user_viewable": true,
             "user_editable": true,
-            "rules": "required|integer|between:1,1000",
+            "rules": "required|integer|between:-1,1000",
             "field_type": "text"
         },
         {

@@ -151,7 +151,9 @@ Every queue, cache and backlog has a limit and a metric: deck buffers
 (`WAVYZON_BUFFER_MS`), prefetch queue, analysis queue
 (`WAVYZON_ANALYSIS_QUEUE`), resume backlog (2 000 messages), memory caches
 (TTL LRU), disk cache (`WAVYZON_AUDIO_CACHE_GB`). Nothing grows without bound
-under load; it drops, counts and logs instead.
+under load; it drops, counts and logs instead. The one opt-out is an explicit
+`WAVYZON_AUDIO_CACHE_GB=-1`, which removes the disk cache's size cap so it grows
+until the disk is full (the operator's choice).
 
 ## Design choices
 

@@ -230,7 +230,7 @@ mod tests {
         assert_eq!(c.sources.playback_order, ["deezer", "soundcloud"]);
         assert!(c.sources.http.enabled && c.sources.http.block_private);
         assert!(c.sources.audio_cache_dir.is_none());
-        assert_eq!(c.sources.audio_cache_gb, 20);
+        assert_eq!(c.sources.audio_cache_gb, Some(20));
     }
 
     #[test]
@@ -292,7 +292,7 @@ mod tests {
         assert!(!c.sources.http.block_private);
         assert_eq!(c.sources.local.root, Some(PathBuf::from("/srv/music")));
         assert_eq!(c.sources.audio_cache_dir, Some(PathBuf::from("/var/cache/wavyzon")));
-        assert_eq!(c.sources.audio_cache_gb, 1);
+        assert_eq!(c.sources.audio_cache_gb, Some(1));
     }
 
     #[test]

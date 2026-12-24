@@ -81,7 +81,7 @@ mirrored to another playback source and a warning is logged at startup.
 | Variable | Default | Range | Description |
 | --- | --- | --- | --- |
 | `WAVYZON_AUDIO_CACHE_DIR` | off | | Directory for the disk audio cache. Unset disables it. |
-| `WAVYZON_AUDIO_CACHE_GB` | `20` | 1 – 1 000 | Disk cache size cap. Least recently played tracks are evicted first. |
+| `WAVYZON_AUDIO_CACHE_GB` | `20` | 1 – 1 000, or `-1` | Disk cache size cap; least recently played tracks are evicted first. `-1` = unlimited: nothing is evicted and the cache grows until the disk is full (you manage disk space). |
 | `WAVYZON_CACHE_PEERS` | | | Other Wavyzon nodes (base URLs) sharing their disk cache. Every 30 s the node reads each peer's `/v1/cache/index`; when a track is opened that a peer has and this node doesn't, it is pulled in the background (at most 3 at a time), so later plays come from disk. The current play is never delayed. Needs `WAVYZON_CACHE_SECRET` and `WAVYZON_AUDIO_CACHE_DIR`. |
 | `WAVYZON_CACHE_SECRET` | | | Secret peers use to read this node's cache (`/v1/cache/*`). Accepted *only* on the cache routes, so peers never get your main password. |
 

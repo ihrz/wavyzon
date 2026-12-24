@@ -124,7 +124,10 @@ impl Sources {
             b = b.catch_all(Arc::new(http) as Arc<dyn Source>);
         }
         if let Some(dir) = &cfg.audio_cache_dir {
-            let store = Store::open(dir, cfg.audio_cache_gb.clamp(1, 1000) << 30, b.metrics_handle())?;
+            // `None` = unlimited: a u64::MAX byte cap the cache can never reach,
+            // so `Store` never evicts (`WAVYZON_AUDIO_CACHE_GB=-1`).
+            let limit = cfg.audio_cache_gb.map_or(u64::MAX, |gb| gb.clamp(1, 1000) << 30);
+            let store = Store::open(dir, limit, b.metrics_handle())?;
             b = b.audio_cache(Arc::new(store));
         }
         for w in cfg.warnings() {
